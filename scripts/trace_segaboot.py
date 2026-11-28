@@ -145,6 +145,7 @@ def main():
         return None
     data_refs=[]; regs={}
     mem_mnems={"lwz","lwzu","lbz","lbzu","lhz","lha","lfs","lfd","stw","stwu","stb","sth"}
+    indexed_mnems={"lwzx","lwzux","lbzx","lhzx","lhax","stwx","stwux","stbx","sthx"}
     for x in ins:
         ops=x.operands
         if x.mnemonic in mem_mnems and len(ops)>=2 and ops[-1].type==PPC_OP_MEM:
@@ -172,9 +173,9 @@ def main():
             if base is not None: val=(base|(ops[2].imm&0xffff))&0xffffffff
         elif x.mnemonic=="mr" and len(ops)>=2 and ops[1].type==CS_OP_REG:
             val=regs.get(ops[1].reg)
-        elif x.mnemonic=="or" and len(ops)>=3 and ops[1].type==CS_OP_REG and ops[2].type==CS_OP_REG:
+        elif x.mnemonic in ("or","add") and len(ops)>=3 and ops[1].type==CS_OP_REG and ops[2].type==CS_OP_REG:
             va=regs.get(ops[1].reg); vb=regs.get(ops[2].reg)
-            if va is not None and vb is not None: val=va|vb
+            if va is not None and vb is not None: val=(va|vb) if x.mnemonic=="or" else (va+vb)&0xffffffff
         elif x.mnemonic=="lwz" and len(ops)>=2 and ops[-1].type==PPC_OP_MEM:
             m=ops[-1].mem; base=regs.get(m.base)
             if base is not None:
