@@ -224,20 +224,20 @@ The corrected entrypoint trace now reaches the firmware's startup path rather th
 - After `0x8000B484` returns, the entrypoint tail-branches to `0x8003927C`. That routine walks callback/finalization tables, invokes pending callbacks held in globals around `0x800C2070`, and finally calls `0x80055A54`. The latter calls `0x8001C664`, whose body is a permanent spin loop. This is the post-application termination/finalization tail, not the live per-frame CApp loop.
 - The actual CApp run loop is `0x8001C2E8`, called from `0x8000B484` after CApp construction/registration. It repeatedly invokes the object's vtable methods at offsets `+0x10` and `+0x14`, calling `0x80007998` and `0x800078FC` between iterations. It exits when either virtual method returns a negative value. This is the loop that runs the System Menu state manager.
 
-This gives us the missing structural bridge between SegaBoot startup and the CApp object whose vtable contains the System Menu state manager (`0x8000C050`, `0x8000C2B0`, `0x8000C354`). It does **not** yet identify the actual game-launch command. The next trace follows CApp construction/registration, the per-frame routine `0x80055A54`, and the callback registration path to determine where the `ENTER GAME TEST` state exits into the media-board/game boot operation.
+This gives us the structural bridge between SegaBoot startup and the CApp object whose vtable contains the System Menu state manager (`0x8000C050`, `0x8000C2B0`, `0x8000C354`). The actual CApp loop is `0x8001C2E8`; `0x80055A54` is only the post-app spin/halt path. The selection's game-launch hand-off is now traced through the saved-region reset and DI apploader path described below.
 
-CI evidence: analysis run #112, [run 46193846414](https://github.com/cdmn1/triforce-ikrg/actions/runs/46193846414), metadata-only artifact `15282796843`. The next pass adds the full `0x80055A54` and `0x8000C4C4` bodies. Firmware and game payloads remain excluded.
+CI evidence: analysis run #112, [run 46193846414](https://github.com/cdmn1/triforce-ikrg/actions/runs/46193846414), metadata-only artifact `15282796843`. Subsequent runs added the CApp constructor, run-loop, reset, and DI apploader traces. Firmware and game payloads remain excluded.
 
 
 ## CApp construction and per-frame callback hand-off (2026-11-28)
 
 The next trace clarifies what the two startup helpers actually do and avoids misclassifying them as the game launch itself:
 
-- 0x80055A54, called once by the top-level loop 0x8003927C, is a small wrapper around 0x8001C664. The real per-frame scheduler/callback work is therefore in 0x8001C664, now a direct target for the next pass.
+- Correction: 0x80055A54 calls 0x8001C664, an unconditional spin loop, and belongs to post-app termination. The live CApp run loop is 0x8001C2E8.
 - CApp constructor 0x8000C4C4 receives its configuration structure as its second argument. Near the end of construction it copies the first word of that structure into the CApp mode flag at this+0x2C4 (1 if the config word is 1, otherwise 0). The already-traced ENTER GAME TEST result path also sets this+0x2C4=1 before replacing the active child object.
 - During construction, CApp calls 0x8006BB28 with arguments (1, 3, stack_buffer). That helper first checks the global subsystem pointer at -0x7C88(r13); if absent it returns an error. Otherwise it initializes a 12-byte global record at 0x800C1A30, calls 0x8006AED8 for subsystem setup, waits for 0x800647B0 to report status 5, and reads the device status through 0x80063E14. This is part of CApp/baseboard initialization, not yet evidence of the selection-triggered game launch.
 
-The current working theory is now bounded by code: ENTER GAME TEST is translated into CApp mode 1; the CApp child/state transition happens inside the persistent callback loop; startup also initializes the baseboard/media subsystem. The missing link is the callback/state handler that consumes mode 1 and issues the actual media-board game-test launch/restart. The next pass traces 0x8001C664, 0x8001C408 and related app registration routines, plus the helper 0x8006A2F0 that was added to the focused trace.
+The working model is now established by code: ENTER GAME TEST is translated into CApp mode 1; the CApp run loop exits; the post-loop handler prepares the preserved marker; and the firmware reset path reloads the apploader from DI offset 0x2440. Remaining analysis is limited to the exact apploader entry/close callback and reset helper internals.
 
 CI evidence for the CApp constructor and frame wrapper: analysis run #114, https://github.com/cdmn1/triforce-ikrg/actions/runs/46194049436, metadata-only artifact 15283095606. No game or firmware payload was uploaded.
 
