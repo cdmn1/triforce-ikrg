@@ -184,7 +184,7 @@ The CTestMain vtable methods are now being dumped as complete function bodies, a
 
 
 
-## SegaBoot ENTER GAME TEST selection dispatch: CTestMain -> CTest -> CLogo (2026-11-28)
+## SegaBoot ENTER GAME TEST selection dispatch: CTestMain -> CTest -> outer manager (2026-11-28)
 
 The menu selection path is now traced through three class layers. This is static PPC evidence from the checksum-verified SegaBoot DOL, not an inferred UI test.
 
@@ -201,9 +201,9 @@ The menu selection path is now traced through three class layers. This is static
    - It moves the parent to terminal state 2 and sets its completion flag.
    - The status method then returns completion and writes action 3 for 0xC00A (ENTER GAME TEST), or action 0 for 0x800A (EXIT).
 
-3. **CLogo outer menu-state manager (method 0x8000C050).**
+3. **Outer menu-state manager (method 0x8000C050; class identity pending).**
    - It calls the CTest parent update and status methods.
    - When the returned action is 3, it destroys the active menu child, sets the outer state flag at offset 0x2C4 to 1, and returns -1 to its caller. The EXIT action 0 follows a different path and creates the normal/previous menu object.
    - Thus the special ENTER GAME TEST choice is no longer an opaque menu event: its code path is proven through CTestMain -> CTest -> CLogo, ending in the outer state flag 0x2C4.
 
-**Remaining launch-path question:** follow the CLogo terminal-state handling from flag 0x2C4 through the outer main loop and identify the exact media-board/restart operation that relaunches the loaded game. CLogo's destructor at 0x8000C2B0 calls helper 0x8006BB08; that helper is now included in the next focused trace. Do not request another Dolphin menu demonstration—the user already confirmed the resulting VS2002 GAME TEST MENU.
+**Remaining launch-path question:** follow the CLogo terminal-state handling from flag 0x2C4 through the outer main loop and identify the exact media-board/restart operation that relaunches the loaded game. The outer manager method at 0x8000C2B0 calls helper 0x8006BB08; that helper is now included in the next focused trace. Do not request another Dolphin menu demonstration—the user already confirmed the resulting VS2002 GAME TEST MENU.
