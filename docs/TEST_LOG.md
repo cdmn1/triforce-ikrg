@@ -343,9 +343,9 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 
 ## 2026-11-28 — SegaBoot save-region setter/getter pair narrowed
 
-- 0x80052C90 stores the start and end arguments at -0x78C8(r13) and -0x78C4(r13), matching the save-region registration semantics already seen in VS2002's 0x801CB8E4.
-- Startup helper 0x80013754 calls 0x80052C9C with two output pointers, validates the returned range and copies 0x100 bytes from the registered region into the CApp config buffer.
-- This confirms SegaBoot registers and restores the same 256-byte preserved interval; it is not just a one-time marker store.
+- 0x80052C90 stores hand-off bounds at -0x78C8(r13)/-0x78C4(r13), later consumed by 0x80052950.
+- 0x80052C9C is a distinct getter that returns globals -0x7914(r13)/-0x7918(r13); 0x80013754 uses it to locate and copy the OS-preserved 256-byte region into CApp config.
+- These are separate state pairs: startup reads the OS-preserved region; exit registers the range needed by the apploader hand-off.
 - 0x8001E2DC only updates shutdown state bits at 0x800030E3; the actual hand-off is through 0x80052950 and the apploader.
 - Evidence: run #119 artifact 15282948262.
 
@@ -377,3 +377,10 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - 0x80052950 reads the apploader header at DI offset 0x2440 into 0x800B2A00, then reads the apploader body directly to 0x81300000 using header size/offset fields.
 - It invalidates instruction cache, synchronizes, and calls 0x80052934. That trampoline is sync/isync/mtlr r3/blr, branching to the apploader at 0x81300000.
 - Thus SegaBoot re-arms the same saved-region marker but uses a controlled media-board apploader hand-off, rather than a direct OSResetSystem call. This is the path that reloads the game.
+
+
+## 2026-11-28 — Corrected saved-region helper relationship
+
+- 0x80052C90 stores start/end at -0x78C8/-0x78C4; 0x80052950 consumes those values for the apploader hand-off.
+- 0x80052C9C is a distinct getter for -0x7914/-0x7918, called by 0x80013754 to retrieve the OS-preserved region at startup.
+- These are separate state pairs, not a setter/getter pair. The marker round trip remains: startup retrieves the preserved region; ENTER GAME TEST writes a fresh marker and publishes its range for the apploader hand-off.
