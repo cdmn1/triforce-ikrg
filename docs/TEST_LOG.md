@@ -358,3 +358,13 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - This is the same DI offset 0x2440 that activates Dolphin's SegaBoot firmware-read mapping and was used by the successful v08 read-source probe. The user-tested v08 probe therefore exercised the actual firmware's apploader-read trigger.
 - End-to-end static chain: ENTER GAME TEST -> CApp mode 1 -> saved-region marker -> registered 256-byte region -> shutdown/restart -> DI apploader read -> normal game boot -> game-specific TEST mode.
 - Evidence: run #121 artifact 15282928692; focused follow-up adds apploader helper bodies.
+
+
+
+### Exact B484 call sequence and media-board reset path
+
+- Startup's 0x8000B484 sequence calls CApp run loop 0x8001C2E8 with object r1+0x2F0, then calls 0x8000BB50 with destination buffer r1+0x30 and source buffer r1+0x130.
+- If that succeeds, it calls 0x8001C358 to finalize/destroy CApp, then calls 0x8001365C(mode=1, buffer=r1+0x30).
+- 0x8001365C registers the preserved region through 0x80052C90 and calls OSResetSystem 0x80052DEC(0,0,0).
+- 0x80052DEC dispatches to low-level reset helper 0x80052950. That helper reads the registered region globals and issues a DI operation at byte offset 0x2440 before its final helper 0x80052934.
+- The 0x2440 operation matches the v08 firmware-map probe and Dolphin AMMediaboard firmware-source switch. The remaining verification is the internal detail of 0x80052934 and the exact DI wrapper semantics; the main menu-to-reset path is established.
