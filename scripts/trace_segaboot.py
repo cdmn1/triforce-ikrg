@@ -81,32 +81,48 @@ def main():
     for value,x,y in refs:
         label=string_map.get(value,"pointer slot")
         lines.append(f"0x{x.address:08X}/0x{y.address:08X} -> 0x{value:08X} {label}")
-    # Pointer table cross-references via TOC-relative loads: enumerate load offsets
-    # and correlate against r2 candidates discovered in r2 initialization.
-    r2vals=set()
-    for idx,x in enumerate(ins):
-        if x.mnemonic in ("lis","addis") and len(x.operands)>=2 and x.operands[0].reg==PPC_REG_R2 and x.operands[-1].type==PPC_OP_IMM:
-            hi=x.operands[-1].imm&0xffff
-            for y in ins[idx+1:idx+10]:
-                if len(y.operands)>=3 and y.operands[0].reg==PPC_REG_R2 and y.operands[1].reg==PPC_REG_R2 and y.operands[-1].type==PPC_OP_IMM:
-                    if y.mnemonic=="addi": r2vals.add(((hi<<16)+y.operands[-1].imm)&0xffffffff)
-                    elif y.mnemonic=="ori": r2vals.add((hi<<16)|(y.operands[-1].imm&0xffff))
-                    break
-    lines.append("\nR2 ADDRESS CANDIDATES: "+(", ".join(f"0x{x:08X}" for x in sorted(r2vals)) or "(none constructed in linear code)"))
+    # Resolve pointer-table accesses through both PowerPC global bases.
+    def collect_bases(reg):
+        values=set()
+        for idx,x in enumerate(ins):
+            if x.mnemonic in ("lis","addis") and len(x.operands)>=2 and x.operands[0].reg==reg and x.operands[-1].type==PPC_OP_IMM:
+                hi=x.operands[-1].imm&0xffff
+                for y in ins[idx+1:idx+10]:
+                    if len(y.operands)>=3 and y.operands[0].reg==reg and y.operands[1].reg==reg and y.operands[-1].type==PPC_OP_IMM:
+                        if y.mnemonic=="addi": values.add(((hi<<16)+y.operands[-1].imm)&0xffffffff)
+                        elif y.mnemonic=="ori": values.add((hi<<16)|(y.operands[-1].imm&0xffff))
+                        break
+        return values
+    r2vals=collect_bases(PPC_REG_R2)
+    r13vals=collect_bases(PPC_REG_R13)
+    lines.append("\\nR2 ADDRESS CANDIDATES: "+(", ".join(f"0x{x:08X}" for x in sorted(r2vals)) or "(none constructed)"))
+    lines.append("R13 ADDRESS CANDIDATES: "+(", ".join(f"0x{x:08X}" for x in sorted(r13vals)) or "(none constructed)"))
     slot_by_va={slot:target for slot,target,_ in slots}
     toc_hits=[]
+    addi_hits=[]
     for x in ins:
         for op in x.operands:
-            if op.type==PPC_OP_MEM and op.mem.base==PPC_REG_R2:
+            if op.type==PPC_OP_MEM and op.mem.base in (PPC_REG_R2,PPC_REG_R13):
+                bases=r2vals if op.mem.base==PPC_REG_R2 else r13vals
                 for slot,target in slot_by_va.items():
                     candidate_base=(slot-op.mem.disp)&0xffffffff
-                    if candidate_base in r2vals:
-                        toc_hits.append((x,slot,target))
-    lines.append(f"\nTOC LOADS THAT RESOLVE TO STRING POINTERS: {len(toc_hits)}")
-    for x,slot,target in toc_hits:
-        lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str} -> slot 0x{slot:08X} -> 0x{target:08X} {string_map[target]}")
+                    if candidate_base in bases:
+                        toc_hits.append((x,slot,target,op.mem.base))
+        if x.mnemonic=="addi" and len(x.operands)>=3 and x.operands[1].reg in (PPC_REG_R2,PPC_REG_R13) and x.operands[2].type==PPC_OP_IMM:
+            reg=x.operands[1].reg
+            bases=r2vals if reg==PPC_REG_R2 else r13vals
+            for slot,target in slot_by_va.items():
+                candidate_base=(slot-x.operands[2].imm)&0xffffffff
+                if candidate_base in bases:
+                    addi_hits.append((x,slot,target,reg))
+    lines.append(f"\\nGLOBAL-BASE LOADS THAT RESOLVE TO STRING POINTERS: {len(toc_hits)}")
+    for x,slot,target,reg in toc_hits:
+        lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str} [base r{reg}] -> slot 0x{slot:08X} -> 0x{target:08X} {string_map[target]}")
+    lines.append(f"\\nGLOBAL-BASE ADDI REFERENCES TO STRING POINTERS: {len(addi_hits)}")
+    for x,slot,target,reg in addi_hits:
+        lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str} [base r{reg}] -> slot 0x{slot:08X} -> 0x{target:08X} {string_map[target]}")
     # Compact function windows around direct refs, global-base loads and calls.
-    centers={x.address for _,x,y in refs}|{x.address for x,_,_ in toc_hits}
+    centers={x.address for _,x,y in refs}|{x.address for x,_,_,_ in toc_hits}|{x.address for x,_,_,_ in addi_hits}
     if not centers:
         centers={x.address for x in baseops if x.mnemonic in ("lwz","lwzu","lis","addis") and any(o.type==PPC_OP_MEM and o.mem.base in (PPC_REG_R2,PPC_REG_R13) for o in x.operands)}
     ordered=[x.address for x in ins]
