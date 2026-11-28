@@ -2,7 +2,7 @@
 
 Research and development project to establish a reproducible workflow for building, packaging, validating and booting custom software on Sega/Namco/Nintendo Triforce arcade hardware.
 
-**Current milestone:** The user has confirmed that pressing TEST during Virtua Striker 2002 gameplay in Dolphin 2609b reaches the Triforce SYSTEM MENU. Static analysis of the known-good VS2002 DOL also confirms that its reset helper copies the 256-byte wake marker to `0x811FFF00`, registers the preserved region (`0x811FFF00..0x81200000`) through the save-region routine, and then requests a reset. OpenGP documents the matching Triforce SDK save/restore contract; the VS2002 service manual documents SYSTEM MENU → ENTER GAME TEST → the individual GAME TEST MENU. The remaining empirical check is selecting ENTER GAME TEST in Dolphin. SegaBoot's exact low-level selection/launch routine is still under analysis. Real Triforce hardware has not been tested.
+**Current milestone:** Both user-visible menu transitions are confirmed in Dolphin 2609b: gameplay TEST reaches the Triforce SYSTEM MENU, and selecting ENTER GAME TEST opens the VS2002-specific GAME TEST MENU with settings such as difficulty and input tests. VS2002 static analysis confirms that the reset helper copies the 256-byte wake marker to `0x811FFF00`, registers the preserved region (`0x811FFF00..0x81200000`), and requests a reset. OpenGP documents the matching Triforce SDK save/restore contract. The remaining work is static reconstruction of SegaBoot's menu-selection dispatch and game relaunch path—not another user menu test. Real Triforce hardware has not been tested.
 
 ## Status
 
@@ -25,8 +25,8 @@ Research and development project to establish a reproducible workflow for buildi
 | Firmware-read source switch | PASS in Dolphin v08; offset 0x0000 returned valid SegaBoot image header |
 | Gameplay TEST to Triforce SYSTEM MENU | User-confirmed in Dolphin 2609b |
 | VS2002 wake-marker save-region registration | Static DOL analysis confirmed: 0x811FFF00..0x81200000 |
-| SYSTEM MENU ENTER GAME TEST to VS2002 GAME TEST MENU | Manual-documented; final Dolphin end-to-end selection test pending |
-| SegaBoot menu-selection PPC trace | New code/data/TOC cross-reference analysis in CI |
+| SYSTEM MENU ENTER GAME TEST to VS2002 GAME TEST MENU | User-confirmed in Dolphin 2609b; game-specific settings visible |
+| SegaBoot menu-selection PPC trace | Under analysis; 106,453 instructions decoded, menu text/pointer slots located, consuming handler not yet resolved |
 
 The reference analysis workflow downloads the supplied Virtua Striker 2002 archive to temporary GitHub runner storage, extracts it there, and uploads only small text reports. The game image and extracted game data are not committed or uploaded as workflow artifacts.
 
