@@ -43,6 +43,31 @@ def main():
     lines.append(f"\nALIGNED DATA POINTERS TO KEY STRINGS: {len(slots)}")
     for slot,target,sec in slots:
         lines.append(f"SLOT 0x{slot:08X} (section {sec}) -> 0x{target:08X}: {string_map[target]}")
+    # Identify code-pointer tables embedded beside menu resources.
+    code_ranges=[(v,v+n) for i,o,v,n in sections if i < 7]
+    code_ptrs=[]
+    for i,o,v,n in sections:
+        if i < 7: continue
+        part=b[dol+o:dol+o+n]
+        for pos in range(0,len(part)-3,4):
+            value=struct.unpack_from(">I",part,pos)[0]
+            if any(lo <= value < hi for lo,hi in code_ranges):
+                code_ptrs.append((v+pos,value,i))
+    lines.append(f"\\nDATA WORDS POINTING INTO EXECUTABLE SECTIONS: {len(code_ptrs)}")
+    for slot,target,sec in code_ptrs:
+        if 0x8006C000 <= slot < 0x8006D000 or 0x8006BCE0 <= slot < 0x8006C000:
+            lines.append(f"CODEPTR SLOT 0x{slot:08X} (section {sec}) -> 0x{target:08X}")
+    # Compact word map around the System Menu item descriptors and their adjacent tables.
+    for lo,hi in ((0x8006C780,0x8006C940),(0x8006CA80,0x8006CBA0)):
+        for i,o,v,n in sections:
+            if v <= lo and hi <= v+n:
+                lines.append(f"\\nMENU DATA WORD MAP 0x{lo:08X}-0x{hi:08X}")
+                for addr in range(lo,hi,4):
+                    fi=dol+o+(addr-v)
+                    word=struct.unpack_from(">I",b,fi)[0]
+                    if word not in (0,0xFFFFFFFF):
+                        lines.append(f"0x{addr:08X}: {word:08X}")
+                break
     md=Cs(CS_ARCH_PPC,CS_MODE_32|CS_MODE_BIG_ENDIAN); md.detail=True; md.skipdata=True
     ins=[]
     for i,o,v,n in sections[:7]:
