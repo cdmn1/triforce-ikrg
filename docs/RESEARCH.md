@@ -154,7 +154,7 @@ A closer read of the already-generated PPC report resolves an important part of 
 - The gameplay TEST path calls 0x801C6598 with a pointer to the 256-byte region whose first word is 1.
 - 0x801C6598 copies that region to 0x811FFF00..0x81200000 (256 bytes).
 - It then calls 0x801CB8E4 with start 0x811FFF00 and end 0x81200000. The callee stores those two arguments in global state at -0xA40(r13) and -0xA3C(r13). This is the game's save-region registration step (OSSetSaveRegion semantics), not merely a marker written to RAM.
-- The helper subsequently calls 0x801CBA40 with (0, 0, 0), the reset hand-off path (OSResetSystem).
+- The helper subsequently calls 0x801CBA40 with (0, 0, 0), the game's reset/shutdown manager. The manager's exact final transfer is handled through the apploader/reset callback path; do not assume it is a direct OSResetSystem wrapper.
 - The same helper is called from both the gameplay TEST handler (0x800546EC) and the in-game test menu EXIT path (0x8005C310).
 
 OpenGP's documented Triforce SDK handling independently describes the same contract: OSSetSaveRegion registers the memory interval, OSResetSystem keeps it on restart, and the next boot's OSGetExecParams restores it before normal OS initialization clears memory. Its Triforce notes say that the cabinet reset returns through SegaBoot's System Menu, which then starts the game.
@@ -352,7 +352,7 @@ The caller in 0x8000B484 confirms the argument flow, not just the individual hel
 - 0x8000B754..0x8000B75C calls 0x8001365C with mode 1 and the prepared buffer at r1+0x30.
 - OSResetSystem at 0x80052DEC calls the low-level reset helper 0x80052950. That helper reads the OSSetSaveRegion globals, performs DI operations including a 0x20-byte transfer at media-board offset 0x2440, then calls final helper 0x80052934.
 
-This confirms the firmware's launch hand-off order: CApp menu exit -> 256-byte wake block with marker -> CApp teardown -> saved-region registration -> OSResetSystem -> Triforce media-board DI/reset sequence. The DI offset 0x2440 is the same firmware-map trigger already confirmed by the user's v08 probe and Dolphin's AM-Mediaboard implementation.
+This confirms the firmware's launch hand-off order: CApp menu exit -> 256-byte wake block with marker -> CApp teardown -> saved-region bounds publication -> firmware shutdown manager -> Triforce media-board DI/apploader sequence. The DI offset 0x2440 is the same firmware-map trigger already confirmed by the user's v08 probe and Dolphin's AM-Mediaboard implementation.
 
 
 ## Correction: SegaBoot uses an apploader hand-off, not a direct OSResetSystem call (2026-11-28)
