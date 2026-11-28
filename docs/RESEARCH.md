@@ -312,11 +312,11 @@ This is the missing firmware-side connection: selecting ENTER GAME TEST sets CAp
 
 ## SegaBoot save-region API pair confirmed (2026-11-28)
 
-The focused trace now shows that the SegaBoot region-registration helper is a direct two-global setter:
+The focused trace now distinguishes the two SegaBoot region helpers:
 
-- `0x80052C90` stores its first argument at `-0x78C8(r13)` and its second at `-0x78C4(r13)`, then returns. This is the firmware's saved-region start/end registration pair, matching the behavior of VS2002's `0x801CB8E4` setter (`-0xA40(r13)` / `-0xA3C(r13)`).
-- The startup restore helper `0x80013754` calls `0x80052C9C` with two output pointers, compares the returned end/start values, and copies 0x100 bytes from the registered region into the CApp configuration buffer when the range is valid. The `0x52C9C` callee body is included in the next pass to verify the exact getter stores.
-- Thus the SegaBoot path is not merely writing a magic word to a fixed address: it registers the exact 256-byte interval, then retrieves and copies that same preserved interval on the next boot.
+- `0x80052C90` stores its first argument at `-0x78C8(r13)` and its second at `-0x78C4(r13)`, then returns. This is the firmware's hand-off region start/end setter; `0x80052950` later consumes these globals when preparing the apploader hand-off.
+- `0x80052C9C` is a distinct getter: it writes the globals at `-0x7914(r13)` and `-0x7918(r13)` to its two output pointers. Startup helper `0x80013754` calls this getter, validates the returned range and copies 0x100 bytes from that range into the CApp configuration buffer.
+- These are separate state pairs, not a matching setter/getter pair. The startup getter retrieves the OS-preserved region; the exit-side setter publishes the region bounds needed by SegaBoot's apploader hand-off. Both participate in preserving the same 256-byte marker through the boot cycle.
 
 The low-level path is now resolved: `0x80052DEC(0,0,0)` performs shutdown/callback processing and invokes `0x80052950(0,0)`. The helper `0x8001E2DC` only updates reset/shutdown state bits in `0x800030E3`; it is not itself a CPU reset. The actual hand-off is the DI apploader load and indirect transfer described below. Do not describe the SegaBoot path as a direct OSResetSystem call.
 
@@ -359,7 +359,7 @@ This confirms the firmware's launch hand-off order: CApp menu exit -> 256-byte w
 
 The full low-level trace resolves an important distinction. The game-side gameplay TEST path uses its own OSSetSaveRegion/OSResetSystem helper. SegaBoot's ENTER GAME TEST return path preserves the same region but then performs a controlled media-board/apploader hand-off instead of directly calling OSResetSystem.
 
-- 0x80052C90 is a two-store setter for the saved-region start/end globals. 0x80052C9C is the matching getter.
+- 0x80052C90 stores the apploader hand-off region bounds in globals -0x78C8/-0x78C4. 0x80052C9C is a distinct startup getter for globals -0x7914/-0x7918, used by 0x80013754 to retrieve the OS-preserved region.
 - 0x80052DEC(0,0,0) is a firmware/baseboard shutdown and hand-off manager. Its mode-0 path calls 0x80052950(0,0).
 - 0x8001E2DC only updates state bits in 0x800030E3; it is not the CPU reset routine.
 - 0x80052950 reads the 0x20-byte apploader header from media-board byte offset 0x2440 into 0x800B2A00, then reads the body directly to 0x81300000 from offset 0x2440+0x20+header[0x14], with length aligned from header[0x18].
@@ -367,3 +367,13 @@ The full low-level trace resolves an important distinction. The game-side gamepl
 
 This explains the normal game reload: SegaBoot registers the 256-byte wake region, performs its shutdown sequence, reads the apploader through the media-board DI path, and transfers control to the apploader. The apploader then performs the normal game load; the preserved marker is available to the game, which enters its own GAME TEST menu. The user's already-confirmed Dolphin result matches this static path.
 
+
+
+## Correction: saved-region setter and startup getter are separate state pairs
+
+The low-level bodies show that 0x80052C90 and 0x80052C9C are adjacent but do not access the same globals:
+
+- 0x80052C90 stores its arguments at -0x78C8(r13) and -0x78C4(r13). These are later read by 0x80052950 and used to publish the region bounds to the apploader hand-off area.
+- 0x80052C9C writes the separate globals -0x7914(r13) and -0x7918(r13) to its output pointers. 0x80013754 uses this getter to locate and copy the OS-preserved region into the CApp startup configuration.
+
+Therefore, do not call 0x52C9C the getter for 0x52C90. One is the startup read of the OS-preserved region; the other is SegaBoot's exit-side registration of the range for its apploader hand-off. This distinction preserves the overall marker round-trip conclusion without conflating the two internal state pairs.
