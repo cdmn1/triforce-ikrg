@@ -205,6 +205,28 @@ def main():
         for x in ins[max(0,ix-12):min(len(ins),ix+20)]:
             if x.address not in emitted:
                 emitted.add(x.address); lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str}")
+    # Trace the firmware entrypoint and its immediate startup call chain.
+    if entry in addr_index:
+        ix=addr_index[entry]; end=ix
+        while end < len(ins)-1 and end-ix < 1200:
+            if ins[end].mnemonic=="blr" and end>ix: break
+            end+=1
+        lines.append(f"\\nSEGABOOT ENTRYPOINT BODY 0x{entry:08X}")
+        entry_calls=[]
+        for y in ins[ix:end+1]:
+            lines.append(f"0x{y.address:08X}: {y.mnemonic} {y.op_str}")
+            if y.mnemonic in ("bl","bla") and y.operands and y.operands[0].type==PPC_OP_IMM:
+                entry_calls.append(y.operands[0].imm&0xffffffff)
+        lines.append("ENTRYPOINT DIRECT CALL TARGETS: "+", ".join(f"0x{x:08X}" for x in entry_calls))
+        for target in entry_calls[:12]:
+            if target not in addr_index: continue
+            jx=addr_index[target]; je=jx
+            while je < len(ins)-1 and je-jx < 700:
+                if ins[je].mnemonic=="blr" and je>jx: break
+                je+=1
+            lines.append(f"-- ENTRY STARTUP CALLEE 0x{target:08X} --")
+            for y in ins[jx:je+1]:
+                lines.append(f"0x{y.address:08X}: {y.mnemonic} {y.op_str}")
     # Dump the CTest/CTestMain construction chain and related factory routines.
     addr_index={x.address:i for i,x in enumerate(ins)}
     extra_targets=(0x8000EE7C,0x8000F490,0x8000E934,0x8000EDE8,0x8006A43C,0x8006BB08,0x8006AE94,0x8006AED8,0x8006BB28,0x8006BB70,0x8006BB8C,0x8006BBC0,0x8006BBCC,0x8006BBF8,0x8000C5A0,0x8004F924)
