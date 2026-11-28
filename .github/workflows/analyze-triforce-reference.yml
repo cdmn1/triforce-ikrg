@@ -6,6 +6,7 @@ on:
     paths:
       - "scripts/analyze_triforce_reference.py"
       - "scripts/analyze_triforce_ppc.py"
+      - "scripts/analyze_segaboot.py"
       - ".github/workflows/analyze-triforce-reference.yml"
   workflow_dispatch:
 
@@ -14,10 +15,10 @@ permissions:
 
 jobs:
   analyze-reference:
-    name: Inspect reference image (dump stays private to runner)
+    name: Inspect private game and SegaBoot images (reports only)
     runs-on: ubuntu-latest
     steps:
-      - name: Check out analysis script
+      - name: Check out analysis scripts
         uses: actions/checkout@v4
 
       - name: Install archive extractor
@@ -31,58 +32,69 @@ jobs:
           "$RUNNER_TEMP/analysis-venv/bin/pip" install capstone
           echo "$RUNNER_TEMP/analysis-venv/bin" >> "$GITHUB_PATH"
 
-      - name: Download reference archive from private GitHub Release
+      - name: Download and verify private reference assets
         env:
           ASSETS_TOKEN: ${{ secrets.TRIFORCE_ASSETS_TOKEN }}
-          ASSET_URL: "https://api.github.com/repos/cdmn1/triforce-reference-assets/releases/assets/805542701"
-          EXPECTED_SHA256: "582897e7acf80fe1e62175475da40b73d7f269a370c9e4ad18a71e3f130205d1"
+          GAME_ASSET_URL: "https://api.github.com/repos/cdmn1/triforce-reference-assets/releases/assets/805542701"
+          GAME_EXPECTED_SHA256: "582897e7acf80fe1e62175475da40b73d7f269a370c9e4ad18a71e3f130205d1"
+          FIRMWARE_ASSET_URL: "https://api.github.com/repos/cdmn1/triforce-reference-assets/releases/assets/805689724"
+          FIRMWARE_EXPECTED_SHA256: "9a2eee93f5ed961aea4b12a318e2b4a54fa69a31239c1378b8bef6ea02e90391"
         run: |
           set -euo pipefail
           if [ -z "${ASSETS_TOKEN:-}" ]; then
-            echo "::error::Missing TRIFORCE_ASSETS_TOKEN repository secret. Add a fine-grained token with Contents: read access to cdmn1/triforce-reference-assets."
+            echo "::error::Missing TRIFORCE_ASSETS_TOKEN repository secret."
             exit 1
           fi
-          mkdir -p "$RUNNER_TEMP/triforce-reference"
+          mkdir -p "$RUNNER_TEMP/triforce-reference/extracted"
           curl --fail --location --retry 3 --retry-delay 2 \
             --header "Authorization: Bearer $ASSETS_TOKEN" \
             --header "Accept: application/octet-stream" \
-            "$ASSET_URL" \
+            "$GAME_ASSET_URL" \
             --output "$RUNNER_TEMP/triforce-reference/reference.7z"
           test -s "$RUNNER_TEMP/triforce-reference/reference.7z"
-          echo "$EXPECTED_SHA256  $RUNNER_TEMP/triforce-reference/reference.7z" | sha256sum --check
-          echo "Downloaded and verified reference archive: $(stat -c '%s' "$RUNNER_TEMP/triforce-reference/reference.7z") bytes"
+          echo "$GAME_EXPECTED_SHA256  $RUNNER_TEMP/triforce-reference/reference.7z" | sha256sum --check
           7z t "$RUNNER_TEMP/triforce-reference/reference.7z"
+          curl --fail --location --retry 3 --retry-delay 2 \
+            --header "Authorization: Bearer $ASSETS_TOKEN" \
+            --header "Accept: application/octet-stream" \
+            "$FIRMWARE_ASSET_URL" \
+            --output "$RUNNER_TEMP/triforce-reference/segaboot.gcm"
+          test "$(stat -c '%s' "$RUNNER_TEMP/triforce-reference/segaboot.gcm")" -eq 2097152
+          echo "$FIRMWARE_EXPECTED_SHA256  $RUNNER_TEMP/triforce-reference/segaboot.gcm" | sha256sum --check
+          echo "Both private reference assets downloaded and verified."
 
-      - name: Extract reference image in temporary runner storage
+      - name: Extract game reference archive in temporary runner storage
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/triforce-reference/extracted"
           7z x "$RUNNER_TEMP/triforce-reference/reference.7z" \
             -o"$RUNNER_TEMP/triforce-reference/extracted" -y
-          echo "Extracted file inventory (names and sizes only):"
+          echo "Extracted game file inventory (names and sizes only):"
           find "$RUNNER_TEMP/triforce-reference/extracted" -type f \
             -printf '%P | %s bytes\n' | sort
 
-      - name: Analyze boot header, apploader, DOL, FST and boot.id
+      - name: Analyze game and SegaBoot firmware
         run: |
           set -euo pipefail
           python3 scripts/analyze_triforce_reference.py \
             "$RUNNER_TEMP/triforce-reference/extracted" \
             --output "$RUNNER_TEMP/triforce-reference/reference-analysis.txt"
-          mkdir -p dist
           IMAGE=$(find "$RUNNER_TEMP/triforce-reference/extracted" -type f \
             \( -iname "*.bin" -o -iname "*.iso" -o -iname "*.gcm" \) -print -quit)
           test -n "$IMAGE"
           python3 scripts/analyze_triforce_ppc.py "$IMAGE" \
             --output "$RUNNER_TEMP/triforce-reference/powerpc-analysis.txt"
+          python3 scripts/analyze_segaboot.py "$RUNNER_TEMP/triforce-reference/segaboot.gcm" \
+            --output "$RUNNER_TEMP/triforce-reference/segaboot-analysis.txt"
+          mkdir -p dist
           cp "$RUNNER_TEMP/triforce-reference/reference-analysis.txt" dist/
           cp "$RUNNER_TEMP/triforce-reference/powerpc-analysis.txt" dist/
-          sha256sum dist/reference-analysis.txt dist/powerpc-analysis.txt > dist/SHA256SUMS.txt
+          cp "$RUNNER_TEMP/triforce-reference/segaboot-analysis.txt" dist/
+          sha256sum dist/*.txt > dist/SHA256SUMS.txt
 
-      - name: Upload metadata report only
+      - name: Upload metadata reports only
         uses: actions/upload-artifact@v4
         with:
-          name: triforce-virtuastriker-reference-analysis
+          name: triforce-system-menu-firmware-analysis
           path: dist/
           if-no-files-found: error
           retention-days: 14
