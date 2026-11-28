@@ -1022,7 +1022,8 @@ def main():
     jvs_consumer_targets = (0x800E8B3C, 0x800EA1E8, 0x800F8E10,
                             0x801AA124, 0x801AAF6C, 0x801AC530,
                             0x8005471C, 0x80233A5C, 0x80233BE4,
-                            0x801BFB44)
+                            0x801BFB44, 0x80054C70, 0x800556E4,
+                            0x8022A760, 0x8022A770)
     for target in jvs_consumer_targets:
         if target not in instruction_by_address:
             lines.append(f"-- target 0x{target:08X}: not decoded --")
@@ -1096,7 +1097,8 @@ def main():
     lines.append("JVS / CABINET INPUT HANDLER CALL-SITE CONTEXTS:")
     handler_targets = (0x801BADA8, 0x801BFB44, 0x8005471C, 0x80233A5C, 0x80233BE4)
     handler_callers = (0x8003E5A4, 0x80057064, 0x8005A9B0, 0x800F8BC8,
-                       0x80054CA0, 0x8005571C)
+                       0x80054CA0, 0x8005571C, 0x8005C270,
+                       0x80054C70, 0x800556E4)
     for target in handler_targets:
         lines.append(f"-- direct callers of 0x{target:08X} --")
         sites = [addr for addr, op in calls
