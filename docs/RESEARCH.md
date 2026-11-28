@@ -408,3 +408,17 @@ The apploader reads are not raw one-off register writes; SegaBoot submits them t
 This confirms the full firmware read path: request descriptor -> queue insertion -> dispatcher/state machine -> DI DMA start -> completion poll. The apploader header read is 0x20 bytes at offset 0x2440; the body read uses the header-derived source offset and destination 0x81300000. The next trace captures the low-level 0x80055F4C start helper and the exact 0x2440 header fields from the private SegaBoot image.
 
 CI evidence: DI queue/DMA helper bodies in run #132, https://github.com/cdmn1/triforce-ikrg/actions/runs/46196655956, artifact 15283363472. The follow-up header/helper pass is running separately.
+
+
+## DI DMA register programming confirmed (2026-11-28)
+
+The follow-up disassembly of `0x80055F4C`, called by the request dispatcher through `0x8005601C`, confirms the actual hardware start sequence:
+
+- It writes the destination buffer address to DI register `0xCC006014`.
+- It writes the transfer byte count to DI register `0xCC006018`.
+- It writes control/start value `3` to DI register `0xCC00601C`.
+- It records transfer state and schedules a timeout through the timer queue before returning to the asynchronous completion path.
+
+This completes the path from the apploader read request to the DI DMA register programming. The queue dispatcher and completion poll are already traced; the remaining metadata check is the actual 0x20-byte header at GCM offset 0x2440, which will confirm the exact source offset and body length values used by this particular SegaBoot image.
+
+CI evidence: run #133, https://github.com/cdmn1/triforce-ikrg/actions/runs/46196946729, artifact 15284147218. The header metadata pass is running separately.
