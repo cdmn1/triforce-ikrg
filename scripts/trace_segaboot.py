@@ -55,6 +55,18 @@ def main():
             value=struct.unpack_from(">I",part,pos)[0]
             if any(lo <= value < hi for lo,hi in code_ranges):
                 code_ptrs.append((v+pos,value,i))
+    data_ptrs=[]
+    for i,o,v,n in data_sections:
+        part=b[dol+o:dol+o+n]
+        for pos in range(0,len(part)-3,4):
+            value=struct.unpack_from(">I",part,pos)[0]
+            if any(lo <= value < hi for lo,hi in data_ranges):
+                data_ptrs.append((v+pos,value,i))
+    lines.append(f"\\nDATA POINTERS BETWEEN LOADED DATA SECTIONS: {len(data_ptrs)}")
+    for slot,target,sec in data_ptrs:
+        if (0x8006C000 <= slot < 0x8006D000 or 0x8006C000 <= target < 0x8006D000 or
+            0x8006EB00 <= slot < 0x8006EC20):
+            lines.append(f"DATAPTR SLOT 0x{slot:08X} (section {sec}) -> 0x{target:08X}")
     lines.append(f"\\nDATA WORDS POINTING INTO EXECUTABLE SECTIONS: {len(code_ptrs)}")
     for slot,target,sec in code_ptrs[:3000]:
         lines.append(f"CODEPTR SLOT 0x{slot:08X} (section {sec}) -> 0x{target:08X}")
