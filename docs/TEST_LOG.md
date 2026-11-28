@@ -225,3 +225,15 @@ Record exact artifact version, toolchain/container tag, emulator version or hard
 - Initial PPC analysis decoded 1,021 instructions but found no direct address-construction references to those strings. This is a useful first inventory, not yet a launch-path trace.
 - Firmware and game payloads were not included in the artifact. Only metadata and disassembly reports were uploaded.
 - Next: improve SegaBoot PPC code/data analysis and trace ENTER GAME TEST through its media-board launch command to VS2002's GAME TEST startup state.
+
+
+## 2026-11-28 — Virtua Striker 2002 save-region registration identified
+
+- Revisited the PPC context around helper 0x801C6598. It copies the 256-byte wake buffer to 0x811FFF00..0x81200000.
+- The helper calls 0x801CB8E4 with those start/end addresses. That routine stores them in global state at -0xA40(r13) and -0xA3C(r13), matching the OSSetSaveRegion registration contract.
+- The helper then calls 0x801CBA40 with three zero arguments, the OSResetSystem hand-off.
+- The helper is reached from both gameplay TEST (caller 0x800546EC) and GAME TEST MENU EXIT (caller 0x8005C310).
+- This proves VS2002 registers the 256-byte wake region for preservation across restart; it is not merely writing a magic word and hoping it survives.
+- OpenGP's Triforce SDK notes independently document OSSetSaveRegion -> OSResetSystem -> OSGetExecParams restoring the region at the next boot. The VS2002 manual says System Menu ENTER GAME TEST enters the individual game test mode.
+- The one remaining empirical check is selecting ENTER GAME TEST in Dolphin after the already-confirmed gameplay TEST -> SYSTEM MENU transition. Expected result: VS2002 relaunches and enters its internal GAME TEST MENU. If it returns to gameplay, inspect the SegaBoot menu launch/restart path; if it hangs, capture the screen and Dolphin log.
+- Added scripts/trace_segaboot.py and a CI run to improve SegaBoot PPC xrefs. Run #74 is still in progress at the time of this log entry; its report must be reviewed before claiming a low-level SegaBoot handler trace.
