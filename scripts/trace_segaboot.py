@@ -218,6 +218,29 @@ def main():
         lines.append(f"-- CTestMain METHOD 0x{target:08X} --")
         for y in ins[ix:end+1]:
             lines.append(f"0x{y.address:08X}: {y.mnemonic} {y.op_str}")
+    # Dump the full caller containing the CTestMain virtual dispatch sequence.
+    addr_index={x.address:i for i,x in enumerate(ins)}
+    caller_sites=(0x8000C030,0x8000C1A0,0x8000C1B8)
+    starts=set()
+    for target in caller_sites:
+        if target not in addr_index: continue
+        ix=addr_index[target]; start=ix
+        while start>0 and ix-start<300:
+            x=ins[start]
+            if x.mnemonic=="stwu" and x.operands and x.operands[0].type==CS_OP_REG and x.operands[0].reg==1:
+                break
+            if ins[start-1].mnemonic=="blr": break
+            start-=1
+        starts.add(start)
+    lines.append(f"\\nCTestMain CALLER FUNCTION BODIES ({len(starts)} functions)")
+    for start in sorted(starts):
+        end=start
+        while end<len(ins)-1 and end-start<1500:
+            if ins[end].mnemonic=="blr" and end>start: break
+            end+=1
+        lines.append(f"-- CALLER FUNCTION 0x{ins[start].address:08X} --")
+        for y in ins[start:end+1]:
+            lines.append(f"0x{y.address:08X}: {y.mnemonic} {y.op_str}")
     # All direct calls and their destination addresses, useful for reconstructing menu dispatch.
     calls=[x for x in ins if x.mnemonic in ("bl","bla") and x.operands and x.operands[0].type==PPC_OP_IMM]
     lines.append(f"\nDIRECT BL CALLS: {len(calls)}")
