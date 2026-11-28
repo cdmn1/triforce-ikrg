@@ -438,3 +438,14 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - Read command 0xA8: 0x81300DF4 -> 0x81300D24 -> 0x813012C8. It programs DMA destination 0xCC006014, length 0xCC006018 and start/control 0xCC00601C=3.
 - Game-apploader reads submitted through 0x8130AC08 eventually reach this Read path.
 - Raw DI command 0x2A at 0x8130904C is distinct from GC-AM Inquiry/Read.
+
+
+## 2026-11-28 — VS2002 apploader and OS boot callback boundary
+
+- Game apploader header: date 2001/12/07, entry 0x81200194, code size 0x1554, trailer 0xFEC8; body loaded at 0x81200000.
+- Entry returns init 0x812001BC, main 0x8120049C, close 0x81200D40. Main parses FST/DOL sections and sets low-memory boot fields.
+- No direct saved-region constants occur in the apploader body; game startup 0x801C7F08 consumes the saved-region bounds.
+- Game DOL entrypoint 0x80003140 reads OSExecParams pointer 0x800000F4 and calls external OS callback 0x7FE0ACD0 when +0x0C is 2 or 3.
+- 0x7FE0ACD0 is outside the supplied game and SegaBoot DOLs. Exact boot-mode callback tracing requires IPL_TRI.bin or an equivalent Triforce OS firmware/memory dump.
+- No further Dolphin menu test is required; the end-to-end menu behavior is already user-confirmed.
+- Evidence: run #138 artifact 15284239740.
