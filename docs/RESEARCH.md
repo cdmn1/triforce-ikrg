@@ -102,3 +102,18 @@ The next Dolphin-only experiment is v09:
 - Let Dolphin's normal Triforce boot path perform any subsequent DI read at `0x2440`.
 
 This is deliberately not a real-hardware test. It does not issue media-board Write/Execute commands or write firmware. The outcome will determine whether Dolphin preserves the reset flag and performs the SegaBoot hand-off across a PPC reset.
+
+
+## Virtua Striker 2002 gameplay TEST reset path (2026-11-28)
+
+**Confirmed by static analysis of the private Virtua Striker 2002 reference DOL** (game ID `GVSJ8P`, BOOT.ID `SBEY`; metadata reports only, no game payload uploaded):
+
+- The shared JVS input routine at `0x8005471C` maps the JVS system TEST input (raw system byte bit `0x80`) to internal input bit `0x4000`. When that bit is present and the game Test Menu is not active (`-0x12b4(r13) == 0`), it sets pending-test byte `-0x1338(r13)`.
+- The ordinary gameplay loop calls `0x80054620` at `0x8005C0E8`. That routine consumes the pending-test byte. If the hardware/status gate at `0x8006A554` permits the transition and `-0x12b4(r13) == 0`, it creates a 256-byte zeroed save region, writes `1` to its first word, waits for the pre-reset sequence, and calls `0x801C6598`.
+- `0x801C6598` copies the supplied 256-byte region to `0x811FFF00` and performs the reset hand-off. This resolves the earlier missing direct-address store: the DOL passes a buffer to a copy/reset helper instead of constructing a literal `0x811FFF00` store at the TEST call site.
+- The game's separate in-memory Test Menu loop is at `0x8005C260`; it is selected through `-0x12b8(r13)`. The gameplay TEST path above does not set that variable. The Test Menu's own EXIT path at `0x8005C310` independently calls the same reset helper with a save-region first word of 1.
+- Therefore, the confirmed game-side action is **TEST during gameplay → saved-region test-mode reset hand-off**, not a direct jump into the in-memory game Test Menu. The next visible menu is controlled by the SegaBoot/Triforce firmware boot path and still needs an emulator observation.
+
+**Manual cross-check:** the Virtua Striker 2002 service manual documents the Triforce SYSTEM MENU as a separate menu with an ENTER GAME TEST item; selecting it enters the game's individual Test Menu, and the Game Test Menu's EXIT returns to the SYSTEM MENU. The Input Test page uses TEST+SERVICE together to return to the Game Test Menu. Manual: https://arcarc.xmission.com/PDF_Arcade_Manuals_and_Schematics/Virtua%20Striker%202002.pdf (section 6-1, page 25; section 6-2, pages 42-43).
+
+**Open validation:** test the original VS2002 reference in Dolphin 2609b with Triforce Baseboard enabled, press the JVS TEST input while gameplay is active, and observe whether SegaBoot presents the Triforce SYSTEM MENU before the game Test Menu. This is the one remaining confirmation of the user-visible menu destination. Do not treat this static result as a real-hardware test.
