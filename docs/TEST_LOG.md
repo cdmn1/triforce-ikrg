@@ -286,3 +286,13 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - CApp construction calls 0x8006BB28, which checks the baseboard subsystem global, initializes its state record, calls 0x8006AED8, waits for status 5, and queries device status. This is startup/baseboard initialization, not yet the actual launch command.
 - Next: trace 0x8001C664, 0x8001C408 and 0x8006A2F0 to find where CApp mode 1 leads to the media-board game launch/restart. No user test is needed.
 - Evidence: run #114, https://github.com/cdmn1/triforce-ikrg/actions/runs/46194049436, artifact ID 15283095606.
+
+
+## 2026-11-28 — CApp mode flag traced to boot configuration block
+
+- Startup routine 0x8000B484 builds a 0x100-byte configuration block from 0x80003100 and passes it to CApp constructor 0x8000C4C4.
+- CApp constructor copies the first word of that block into this+0x2C4. The ENTER GAME TEST action path separately sets this+0x2C4=1 during the menu transition.
+- The configuration setup calls 0x80013754 and 0x8001BA08; branch-specific setup also calls 0x80056A08/0x80052DEC/0x8001B60C or 0x8001B7E8.
+- Do not yet equate 0x80003100 with the VS2002 0x811FFF00 save-region marker; inspect the config helpers and block layout first.
+- Next: trace 0x80013754, 0x8001BA08, 0x8001B60C and 0x8001B7E8 to establish how boot mode is derived.
+- Evidence: run #114 artifact 15283095606.
