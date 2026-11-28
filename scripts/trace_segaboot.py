@@ -5,7 +5,7 @@ from pathlib import Path
 from capstone import Cs, CS_ARCH_PPC, CS_MODE_32, CS_MODE_BIG_ENDIAN, CS_OP_REG
 from capstone.ppc import PPC_OP_IMM, PPC_OP_MEM, PPC_REG_R2, PPC_REG_R13
 
-TERMS = re.compile(rb"(system menu|game test|enter game|test menu|virtua striker|sega.?boot|select game|exit|service|jvs|dimm|media board|firmware|network)", re.I)
+TERMS = re.compile(rb"(system menu|game test|enter game|test menu|virtua striker|sega.?boot|select game|exit|service|jvs|dimm|media board|firmware|network|ctest|testmain|testbase|clogo)", re.I)
 
 def main():
     ap=argparse.ArgumentParser()
