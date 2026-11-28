@@ -145,3 +145,22 @@ The private release now includes `segaboot.gcm`. CI downloaded it through the ex
 - Extracted 88 menu/firmware keyword strings. Relevant confirmed labels include `SYSTEM MENU` (VA `0x8006C7C0`), `ENTER GAME TEST` (VA `0x8006C8D0`), `MEDIA BOARD TEST`, `JVS TEST`, and `NETWORK SETTING`. Firmware also contains startup/error text for media-board initialization, network checks, DIMM capacity and serial-number failures.
 - Initial PPC pass decoded 1,021 instructions but found no direct `lis/addi` or `lis/ori` references to the extracted menu strings. Therefore this pass identifies the menu resources and executable layout, but does **not** yet identify the ENTER GAME TEST handler or launch routine. The zero direct references are not evidence that the strings are unused; pointer tables, TOC-relative accesses, indirect calls, or non-DOL data structures may be involved.
 - Next analysis should improve code/data separation and trace the menu's input/state dispatch and media-board game-launch commands, then correlate the selected game identity/BOOT.ID with the VS2002 startup path that selects its GAME TEST loop.
+
+
+## Virtua Striker 2002 save-region registration (2026-11-28)
+
+A closer read of the already-generated PPC report resolves an important part of the reset path that was previously described only as a 256-byte copy:
+
+- The gameplay TEST path calls 0x801C6598 with a pointer to the 256-byte region whose first word is 1.
+- 0x801C6598 copies that region to 0x811FFF00..0x81200000 (256 bytes).
+- It then calls 0x801CB8E4 with start 0x811FFF00 and end 0x81200000. The callee stores those two arguments in global state at -0xA40(r13) and -0xA3C(r13). This is the game's save-region registration step (OSSetSaveRegion semantics), not merely a marker written to RAM.
+- The helper subsequently calls 0x801CBA40 with (0, 0, 0), the reset hand-off path (OSResetSystem).
+- The same helper is called from both the gameplay TEST handler (0x800546EC) and the in-game test menu EXIT path (0x8005C310).
+
+OpenGP's documented Triforce SDK handling independently describes the same contract: OSSetSaveRegion registers the memory interval, OSResetSystem keeps it on restart, and the next boot's OSGetExecParams restores it before normal OS initialization clears memory. Its Triforce notes say that the cabinet reset returns through SegaBoot's System Menu, which then starts the game.
+
+**What this resolves:** Virtua Striker 2002 explicitly registers the test-mode wake region before resetting. The game-side save/restore mechanism is therefore not the missing piece.
+
+**What remains to verify:** the exact SegaBoot ENTER GAME TEST launch path in the current Dolphin setup, specifically whether the menu's game launch is the warm-restart path that carries the registered region into the relaunched VS2002 DOL. The VS2002 Service Manual documents that selecting ENTER GAME TEST enters the individual game's test mode; the BOOT.ID in the supplied VS2002 image has empty GAME EXECUTABLE and TEST EXECUTABLE fields, consistent with the test menu being implemented inside the same DOL rather than a separate test executable.
+
+A new scripts/trace_segaboot.py CI analysis pass was added to continue PPC disassembly across invalid/data gaps and inspect direct string pointers and TOC-relative references. Run #74 is analyzing the same checksum-verified private assets; firmware/game payloads remain excluded from artifacts.
