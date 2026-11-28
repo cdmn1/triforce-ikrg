@@ -207,3 +207,9 @@ The menu selection path is now traced through three class layers. This is static
    - Thus the special ENTER GAME TEST choice is no longer an opaque menu event: its code path is proven through CTestMain -> CTest -> CLogo, ending in the outer state flag 0x2C4.
 
 **Remaining launch-path question:** follow the CLogo terminal-state handling from flag 0x2C4 through the outer main loop and identify the exact media-board/restart operation that relaunches the loaded game. The outer manager method at 0x8000C2B0 calls helper 0x8006BB08; that helper is now included in the next focused trace. Do not request another Dolphin menu demonstration—the user already confirmed the resulting VS2002 GAME TEST MENU.
+
+
+
+### Class attribution correction
+
+The outer method at 0x8000C050 and its related methods at 0x8000C2B0/0x8000C354 belong to the class whose vtable begins at 0x8006EC38. They are **not** the CLogo class. The CLogo class record is at 0x800D1A78 and points to a separate vtable at 0x8006ED88. The CTestMain -> CTest -> outer-manager action translation above remains valid; only the outer manager's class name was misattributed. The class-name record near 0x800D1A58/0x800D1A60 is being decoded in the next pass.
