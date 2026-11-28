@@ -221,8 +221,8 @@ The corrected entrypoint trace now reaches the firmware's startup path rather th
 
 - SegaBoot DOL entrypoint is `0x80005418`. It performs low-level setup, resolves boot-mode/exec-parameter state, initializes runtime services, and calls `0x8000B484`.
 - `0x8000B484` constructs the CApp object at callsite `0x8000B674` by calling `0x8000C4C4` with object storage at `r1+0x2F0` and a configuration structure at `r1+0x30`. It then registers/initializes that object through `0x8001C408` and proceeds through additional startup routines.
-- After startup, the entrypoint tail-branches to `0x8003927C`. Because the preceding call to `0x8000B484` leaves LR at `0x80005570`, the callback routine returns to the entrypoint's branch and is re-entered. It is therefore the persistent top-level callback/frame loop, not a one-shot helper.
-- `0x8003927C` services a callback list from `0x800AF898`, invokes pending callbacks held in globals around `0x800C2070`, iterates a second callback table, invokes another pending callback, and calls `0x80055A54` before returning to the loop branch.
+- After `0x8000B484` returns, the entrypoint tail-branches to `0x8003927C`. That routine walks callback/finalization tables, invokes pending callbacks held in globals around `0x800C2070`, and finally calls `0x80055A54`. The latter calls `0x8001C664`, whose body is a permanent spin loop. This is the post-application termination/finalization tail, not the live per-frame CApp loop.
+- The actual CApp run loop is `0x8001C2E8`, called from `0x8000B484` after CApp construction/registration. It repeatedly invokes the object's vtable methods at offsets `+0x10` and `+0x14`, calling `0x80007998` and `0x800078FC` between iterations. It exits when either virtual method returns a negative value. This is the loop that runs the System Menu state manager.
 
 This gives us the missing structural bridge between SegaBoot startup and the CApp object whose vtable contains the System Menu state manager (`0x8000C050`, `0x8000C2B0`, `0x8000C354`). It does **not** yet identify the actual game-launch command. The next trace follows CApp construction/registration, the per-frame routine `0x80055A54`, and the callback registration path to determine where the `ENTER GAME TEST` state exits into the media-board/game boot operation.
 
@@ -253,3 +253,12 @@ The 0x8000B484 startup routine shows where CApp's mode flag originates:
 This ties CApp mode to a SegaBoot boot-configuration block at 0x80003100. It is not yet proven that this block is the restored game-side wake marker, nor that its first word is the same value as the VS2002 0x811FFF00 marker. The next pass must inspect 0x80013754, 0x8001BA08, 0x8001B60C, 0x8001B7E8 and the 0x80003100 structure before asserting that relationship. This is now a more direct route to the game-test launch condition than continuing to guess at menu labels.
 
 Evidence: checksum-verified SegaBoot disassembly in analysis artifact 15283095606 (run #114). No firmware/game payload included.
+
+
+## Correction: identify the actual CApp run loop (2026-11-28)
+
+The first entrypoint trace correctly found 0x8003927C and its callback tables, but the initial interpretation as the live frame loop was wrong. The body of 0x80055A54 calls 0x8001C664, which is an unconditional PPC spin loop. That makes the 0x8003927C path a post-application termination/finalization tail, not the interactive menu loop.
+
+The actual application loop is 0x8001C2E8. SegaBoot calls it from 0x8000B484 at 0x8000B6D8, passing the CApp object at stack+0x2F0. It repeatedly calls vtable offsets +0x10 and +0x14 on that object, with 0x80007998 and 0x800078FC between iterations, and exits when either virtual call returns a negative value. This is the execution loop that runs the CApp System Menu manager and processes the ENTER GAME TEST transition.
+
+Immediately after the loop returns, 0x8000B484 calls 0x8001C358 to dispose of the app object, then calls 0x8000BB50 with the object/configuration/result buffers. That post-loop handler is now the primary target for the game-test launch hand-off. The next trace adds 0x8000BB50, 0x8001C358, 0x80007998 and 0x800078FC so we can follow the exact path from CApp mode 1 to the media-board/game boot action.
