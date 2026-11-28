@@ -231,7 +231,7 @@ Record exact artifact version, toolchain/container tag, emulator version or hard
 
 - Revisited the PPC context around helper 0x801C6598. It copies the 256-byte wake buffer to 0x811FFF00..0x81200000.
 - The helper calls 0x801CB8E4 with those start/end addresses. That routine stores them in global state at -0xA40(r13) and -0xA3C(r13), matching the OSSetSaveRegion registration contract.
-- The helper then calls 0x801CBA40 with three zero arguments, the OSResetSystem hand-off.
+- The helper then calls 0x801CBA40 with three zero arguments, the game's reset/shutdown manager; its final apploader transfer is handled through the reset callback path.
 - The helper is reached from both gameplay TEST (caller 0x800546EC) and GAME TEST MENU EXIT (caller 0x8005C310).
 - This proves VS2002 registers the 256-byte wake region for preservation across restart; it is not merely writing a magic word and hoping it survives.
 - OpenGP's Triforce SDK notes independently document OSSetSaveRegion -> OSResetSystem -> OSGetExecParams restoring the region at the next boot. The VS2002 manual says System Menu ENTER GAME TEST enters the individual game test mode.
@@ -336,7 +336,7 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - Post-CApp-loop handler 0x8000BB50 validates the CApp saved-region pointers at offsets 0x2E8/0x2EC, clears a 256-byte destination, writes word 0 as 1 iff CApp flag 0x2C4 is set, then copies the rest of the 256-byte region.
 - Startup calls 0x8001C358 for finalization, then 0x8001365C with mode 1 and the prepared region pointer.
 - 0x8001365C ensures the 256-byte block is at 0x811FFF00..0x81200000, copies it there if needed, calls 0x80052C90 with those start/end addresses, then calls 0x80052DEC(0,0,0).
-- This exactly matches the documented OSSetSaveRegion -> OSResetSystem contract and connects CTestMain selection index 9 -> CTest action 3 -> CApp flag 0x2C4=1 -> firmware wake word 0x811FFF00=1 -> preserved-region registration -> reset.
+- This matches the saved-region preservation contract and connects CTestMain selection index 9 -> CTest action 3 -> CApp flag 0x2C4=1 -> firmware wake word 0x811FFF00=1 -> preserved-region publication -> apploader hand-off.
 - Next: verify the internal implementations of 0x80052C90 and 0x80052DEC, then follow the reset into SegaBoot's normal DIMM game-load path. The user's end-to-end Dolphin result (VS2002 GAME TEST MENU appears) is already confirmed; no user re-test is required.
 - Next CI analysis run: #120, run ID 46194892590.
 
@@ -365,8 +365,8 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 
 - Startup's 0x8000B484 sequence calls CApp run loop 0x8001C2E8 with object r1+0x2F0, then calls 0x8000BB50 with destination buffer r1+0x30 and source buffer r1+0x130.
 - If that succeeds, it calls 0x8001C358 to finalize/destroy CApp, then calls 0x8001365C(mode=1, buffer=r1+0x30).
-- 0x8001365C registers the preserved region through 0x80052C90 and calls OSResetSystem 0x80052DEC(0,0,0).
-- 0x80052DEC dispatches to low-level reset helper 0x80052950. That helper reads the registered region globals and issues a DI operation at byte offset 0x2440 before its final helper 0x80052934.
+- 0x8001365C registers the hand-off region through 0x80052C90 and calls the firmware shutdown manager 0x80052DEC(0,0,0).
+- 0x80052DEC dispatches to the media-board apploader loader 0x80052950. That helper reads the registered region globals, reads the apploader at DI byte offset 0x2440, then transfers to it through 0x80052934.
 - The 0x2440 operation matches the v08 firmware-map probe and Dolphin AMMediaboard firmware-source switch. The remaining verification is the internal detail of 0x80052934 and the exact DI wrapper semantics; the main menu-to-reset path is established.
 
 
