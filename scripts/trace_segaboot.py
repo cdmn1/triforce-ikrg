@@ -138,6 +138,55 @@ def main():
     calls=[x for x in ins if x.mnemonic in ("bl","bla") and x.operands and x.operands[0].type==PPC_OP_IMM]
     lines.append(f"\nDIRECT BL CALLS: {len(calls)}")
     for x in calls[:10000]: lines.append(f"0x{x.address:08X} -> 0x{x.operands[0].imm&0xffffffff:08X}")
+    # Forward constant propagation for absolute and TOC-derived references into menu data.
+    def va_to_file(va):
+        for si,so,sv,sn in sections:
+            if sv <= va < sv+sn: return dol+so+(va-sv)
+        return None
+    data_refs=[]; regs={}
+    mem_mnems={"lwz","lwzu","lbz","lbzu","lhz","lha","lfs","lfd","stw","stwu","stb","sth"}
+    for x in ins:
+        ops=x.operands
+        if x.mnemonic in mem_mnems and len(ops)>=2 and ops[-1].type==PPC_OP_MEM:
+            m=ops[-1].mem; base=regs.get(m.base)
+            if base is not None:
+                ea=(base+m.disp)&0xffffffff
+                if ea in slot_by_va or ea in string_map or 0x8006C000 <= ea < 0x8006F000:
+                    fi=va_to_file(ea)
+                    raw=struct.unpack_from(">I",b,fi)[0] if fi is not None and fi+4<=len(b) else None
+                    data_refs.append((x,ea,raw,string_map.get(raw,"")))
+        if not ops: continue
+        dest=ops[0].reg if ops[0].type==CS_OP_REG else None
+        if dest is None: continue
+        val=None
+        if x.mnemonic=="lis" and len(ops)>=2 and ops[1].type==PPC_OP_IMM:
+            val=(ops[1].imm<<16)&0xffffffff
+        elif x.mnemonic=="li" and len(ops)>=2 and ops[1].type==PPC_OP_IMM:
+            val=ops[1].imm&0xffffffff
+        elif x.mnemonic in ("addi","addis") and len(ops)>=3 and ops[1].type==CS_OP_REG and ops[2].type==PPC_OP_IMM:
+            base=regs.get(ops[1].reg)
+            if base is not None: val=(base+(ops[2].imm if x.mnemonic=="addi" else ops[2].imm<<16))&0xffffffff
+        elif x.mnemonic=="ori" and len(ops)>=3 and ops[1].type==CS_OP_REG and ops[2].type==PPC_OP_IMM:
+            base=regs.get(ops[1].reg)
+            if base is not None: val=(base|(ops[2].imm&0xffff))&0xffffffff
+        elif x.mnemonic=="mr" and len(ops)>=2 and ops[1].type==CS_OP_REG:
+            val=regs.get(ops[1].reg)
+        elif x.mnemonic=="or" and len(ops)>=3 and ops[1].type==CS_OP_REG and ops[2].type==CS_OP_REG:
+            va=regs.get(ops[1].reg); vb=regs.get(ops[2].reg)
+            if va is not None and vb is not None: val=va|vb
+        elif x.mnemonic=="lwz" and len(ops)>=2 and ops[-1].type==PPC_OP_MEM:
+            m=ops[-1].mem; base=regs.get(m.base)
+            if base is not None:
+                fi=va_to_file((base+m.disp)&0xffffffff)
+                if fi is not None and fi+4<=len(b): val=struct.unpack_from(">I",b,fi)[0]
+        if val is None: regs.pop(dest,None)
+        else: regs[dest]=val
+        if x.mnemonic in ("bl","bla","b","bc","bclr","bcctr"):
+            for r in range(3,13): regs.pop(r,None)
+    lines.append(f"\\nCONSTANT-PROPAGATED MENU/DATA REFERENCES: {len(data_refs)}")
+    for x,ea,raw,resolved in data_refs[:1000]:
+        extra=f" -> 0x{raw:08X} {resolved}" if raw is not None else ""
+        lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str} [EA 0x{ea:08X}]{extra}")
     a.output.parent.mkdir(parents=True,exist_ok=True)
     a.output.write_text("\n".join(lines)+"\n",encoding="utf-8")
     print(f"Wrote {a.output}: {len(lines):,} lines; {len(ins):,} PPC instructions; {len(slots)} string pointers; {len(toc_hits)} TOC hits")
