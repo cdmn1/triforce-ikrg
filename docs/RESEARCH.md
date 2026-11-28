@@ -181,3 +181,29 @@ The firmware's class metadata provides a much more specific route into the Syste
 - A nearby descriptor-pointer/ID array begins at 0x8006C910. It maps the diagnostic page entries (RAM TEST, MEDIA BOARD TEST, SYSTEM INFORMATION, JVS TEST, SOUND TEST, CRT TEST, COIN ASSIGNMENTS, CLOCK SETTING, NETWORK SETTING) and two EXIT descriptors to numeric IDs. The two ENTER GAME TEST descriptors are not members of this particular array. That is a useful clue that the launch action is handled separately from the ordinary diagnostic-page list, but the code path still needs to be proven.
 
 The CTestMain vtable methods are now being dumped as complete function bodies, alongside the indirect CTR dispatch sites. The next static target is to identify which method handles the special ENTER GAME TEST selection and follow its calls into the media-board/game restart path. The already-confirmed Dolphin menu behavior remains closed; no user re-test is required.
+
+
+
+## SegaBoot ENTER GAME TEST selection dispatch: CTestMain -> CTest -> CLogo (2026-11-28)
+
+The menu selection path is now traced through three class layers. This is static PPC evidence from the checksum-verified SegaBoot DOL, not an inferred UI test.
+
+1. **CTestMain input/selection (methods 0x8000F2B4 and 0x8000F050).**
+   - Up/down navigation cycles the selected item through indices 0..10.
+   - Index 9 is skipped when the parent/game-state field at offset 0x2D8 is zero. This is consistent with ENTER GAME TEST being unavailable when no game is loaded.
+   - TEST confirms the selection. Indices 9 and 10 are marked as special actions.
+   - The result method stores the selected index in the global selection-history array at 0x8008FD60 + (menu_index * 4).
+   - For index 9 it writes action code 0x0000C00A; for index 10 it writes 0x0000800A.
+
+2. **CTest parent translates the child result (method 0x8000E934; status method 0x8000E890).**
+   - It calls the CTestMain child methods through its vtable to update input and retrieve the result.
+   - It tests the 0xC000 action bits. The additional 0x4000 bit (present in 0xC00A, absent from 0x800A) sets the parent action flag at offset 0x24.
+   - It moves the parent to terminal state 2 and sets its completion flag.
+   - The status method then returns completion and writes action 3 for 0xC00A (ENTER GAME TEST), or action 0 for 0x800A (EXIT).
+
+3. **CLogo outer menu-state manager (method 0x8000C050).**
+   - It calls the CTest parent update and status methods.
+   - When the returned action is 3, it destroys the active menu child, sets the outer state flag at offset 0x2C4 to 1, and returns -1 to its caller. The EXIT action 0 follows a different path and creates the normal/previous menu object.
+   - Thus the special ENTER GAME TEST choice is no longer an opaque menu event: its code path is proven through CTestMain -> CTest -> CLogo, ending in the outer state flag 0x2C4.
+
+**Remaining launch-path question:** follow the CLogo terminal-state handling from flag 0x2C4 through the outer main loop and identify the exact media-board/restart operation that relaunches the loaded game. CLogo's destructor at 0x8000C2B0 calls helper 0x8006BB08; that helper is now included in the next focused trace. Do not request another Dolphin menu demonstration—the user already confirmed the resulting VS2002 GAME TEST MENU.
