@@ -337,7 +337,7 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - Startup calls 0x8001C358 for finalization, then 0x8001365C with mode 1 and the prepared region pointer.
 - 0x8001365C ensures the 256-byte block is at 0x811FFF00..0x81200000, copies it there if needed, calls 0x80052C90 with those start/end addresses, then calls 0x80052DEC(0,0,0).
 - This matches the saved-region preservation contract and connects CTestMain selection index 9 -> CTest action 3 -> CApp flag 0x2C4=1 -> firmware wake word 0x811FFF00=1 -> preserved-region publication -> apploader hand-off.
-- Next: verify the internal implementations of 0x80052C90 and 0x80052DEC, then follow the reset into SegaBoot's normal DIMM game-load path. The user's end-to-end Dolphin result (VS2002 GAME TEST MENU appears) is already confirmed; no user re-test is required.
+- Closed: 0x80052C90, 0x80052DEC and the apploader path have been traced. Continue with the DI queue/controller implementation; no user re-test is required.
 - Next CI analysis run: #120, run ID 46194892590.
 
 
