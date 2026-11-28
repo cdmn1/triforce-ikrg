@@ -348,3 +348,13 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - This confirms SegaBoot registers and restores the same 256-byte preserved interval; it is not just a one-time marker store.
 - Do not yet label 0x80052DEC as a direct OSResetSystem wrapper. Its shutdown/callback path calls 0x8001E2DC and 0x80052950, which are the remaining reset-chain targets.
 - Evidence: run #119 artifact 15282948262.
+
+
+## 2026-11-28 — SegaBoot reset reaches DI apploader read
+
+- 0x80052DEC(0,0,0) enters the mode-0 shutdown path and calls 0x80052950(0,0).
+- 0x80052950 publishes the registered saved-region bounds, then uses 0x80059214 to read 0x20 bytes from media-board byte offset 0x2440, waits through 0x80059664, and reads the remaining apploader body using the header size fields.
+- The routine then calls 0x8004FF08 and 0x80052934 to continue the apploader hand-off. The exact apploader entry/close callbacks are the remaining small static detail.
+- This is the same DI offset 0x2440 that activates Dolphin's SegaBoot firmware-read mapping and was used by the successful v08 read-source probe. The user-tested v08 probe therefore exercised the actual firmware's apploader-read trigger.
+- End-to-end static chain: ENTER GAME TEST -> CApp mode 1 -> saved-region marker -> registered 256-byte region -> shutdown/restart -> DI apploader read -> normal game boot -> game-specific TEST mode.
+- Evidence: run #121 artifact 15282928692; focused follow-up adds apploader helper bodies.
