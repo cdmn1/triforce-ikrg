@@ -384,3 +384,13 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - 0x80052C90 stores start/end at -0x78C8/-0x78C4; 0x80052950 consumes those values for the apploader hand-off.
 - 0x80052C9C is a distinct getter for -0x7914/-0x7918, called by 0x80013754 to retrieve the OS-preserved region at startup.
 - These are separate state pairs, not a setter/getter pair. The marker round trip remains: startup retrieves the preserved region; ENTER GAME TEST writes a fresh marker and publishes its range for the apploader hand-off.
+
+
+## 2026-11-28 — VS2002 startup consumes SegaBoot's saved-region hand-off
+
+- SegaBoot writes saved-region bounds to 0x812FDFF0 and 0x812FDFEC before apploader transfer.
+- VS2002 startup function 0x801C7F08 reads those exact addresses via base 0x81300000, stores them in -0xA88/-0xA8C(r13), validates the range, and protects it from normal memory clearing.
+- The game-side apploader loader at 0x801CB72C also reads header/body from DI offset 0x2440, loads body at 0x81300000, invalidates cache via 0x801C97C0 and branches through 0x801CB6D8.
+- This is a direct producer/consumer match for the save-region bounds and the same apploader hand-off in both directions.
+- VS2002 entrypoint also checks OSExecParams pointer 0x800000F4 field +0x0C for boot-mode values 2/3 before invoking an OS-supplied callback; that callback is outside the DOL image.
+- Evidence: run #129, artifact 15283807554.
