@@ -337,3 +337,17 @@ This connects directly to the Dolphin source finding and the user's v08 probe: D
 The end-to-end static chain is now: ENTER GAME TEST action → CApp mode flag 1 → 256-byte marker at `0x811FFF00` → saved-region start/end registration → firmware shutdown/restart manager → DI apploader read at `0x2440` → apploader transfer/launch → normal game boot, where the game consumes the preserved marker and enters its own GAME TEST mode. This matches the already-confirmed Dolphin behavior. Real Triforce hardware remains untested.
 
 CI evidence for the save-region getter/setter and reset internals: run #121, https://github.com/cdmn1/triforce-ikrg/actions/runs/46195088695, artifact 15282928692. The focused apploader helper trace is being added in the next CI pass.
+
+
+
+### Exact startup callsite and DI reset sequence
+
+The caller in 0x8000B484 confirms the argument flow, not just the individual helper behavior:
+
+- 0x8000B6D4 calls 0x8001C2E8 with the CApp object at r1+0x2F0.
+- 0x8000B6DC..0x8000B6E8 then calls 0x8000BB50 with CApp, destination buffer r1+0x30, and source pointer r1+0x130.
+- On success, 0x8000B740 calls 0x8001C358 to finalize/destroy the CApp object.
+- 0x8000B754..0x8000B75C calls 0x8001365C with mode 1 and the prepared buffer at r1+0x30.
+- OSResetSystem at 0x80052DEC calls the low-level reset helper 0x80052950. That helper reads the OSSetSaveRegion globals, performs DI operations including a 0x20-byte transfer at media-board offset 0x2440, then calls final helper 0x80052934.
+
+This confirms the firmware's launch hand-off order: CApp menu exit -> 256-byte wake block with marker -> CApp teardown -> saved-region registration -> OSResetSystem -> Triforce media-board DI/reset sequence. The DI offset 0x2440 is the same firmware-map trigger already confirmed by the user's v08 probe and Dolphin's AM-Mediaboard implementation.
