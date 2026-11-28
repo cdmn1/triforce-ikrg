@@ -318,3 +318,13 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - Immediately after the loop, startup calls 0x8000BB50 and 0x8001C358. Their handling of mode 1 and the media-board/game relaunch is the next target.
 - Analysis CI run #116, run ID 46194270431, metadata-only artifact 15283365197. No firmware or game payload included.
 - No user testing is required at this stage.
+
+
+## 2026-11-28 — SegaBoot ENTER GAME TEST reset hand-off found
+
+- ENTER GAME TEST action 3 sets CApp field +0x2C4 to 1. CApp's run loop exits, then 0x8000B484 calls 0x8000BB50.
+- 0x8000BB50 clears a 0x100-byte buffer and writes its first word from CApp +0x2C4, so ENTER GAME TEST produces marker word 1.
+- The caller invokes 0x8001365C(1, buffer). This routine copies the 0x100-byte buffer to 0x811FFF00, uses end address 0x81200000, calls 0x80052C90(start,end), then calls 0x80052DEC(0,0,0).
+- This exactly matches the shape/order of the game's OSSetSaveRegion then OSResetSystem sequence. The two SegaBoot callee bodies are the final confirmation target.
+- Interpretation: SegaBoot re-arms the same preserved 256-byte wake marker before resetting, which explains how the selected game can start in its internal GAME TEST mode. This is consistent with the user's already-confirmed Dolphin behavior.
+- Evidence: run #117, https://github.com/cdmn1/triforce-ikrg/actions/runs/46194614151, artifact ID 15282997627.
