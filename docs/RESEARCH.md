@@ -453,3 +453,14 @@ Important distinction: `0x8130904C` also writes raw DI command value `0x2A`, but
 This explains the v08 observation precisely: reading SegaBoot at `0x2440` activates firmware mapping; the secondary loader then sends Inquiry `0x12`, which clears that mapping; the following read at `0x2440` comes from the selected game DIMM image.
 
 Evidence: secondary loader disassembly artifact from run #136, https://github.com/cdmn1/triforce-ikrg/actions/runs/46197545812; Dolphin source `Source/Core/Core/HW/DVD/AMMediaboard.cpp` at commit `44a1e006d172b426c489581ee1c362b82438438d`.
+
+
+## Secondary loader uses GC-AM Inquiry and Read command IDs explicitly
+
+The full loader disassembly also identifies the two GC-AM DI command types used during the hand-off:
+
+- Inquiry: `0x81300F18` calls the command encoder `0x813012C8` with type `0x12`. This is the Inquiry path that clears Dolphin's firmware-map flag.
+- Read: request wrapper `0x81300DF4` stores destination/length/source-offset metadata and calls `0x81300D24`. The latter calls `0x813012C8` with type `0xA8`, then programs DI DMA destination `0xCC006014`, byte length `0xCC006018`, and start/control `0xCC00601C=3`.
+- The game-apploader state machine submits reads through `0x8130AC08` and its request queue; those requests ultimately reach the `0x81300DF4`/`0x81300D24` Read path.
+
+This matches Dolphin's `AMMBDICommand::Inquiry` and `AMMBDICommand::Read` handlers: Inquiry clears the firmware map, while Read accesses the currently selected DIMM/firmware source. The raw hardware DI command `0x2A` seen in `0x8130904C` is a separate command and is not the GC-AM Inquiry or Read opcode.
