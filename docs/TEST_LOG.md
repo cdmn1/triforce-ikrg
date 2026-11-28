@@ -430,3 +430,11 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - The raw DI register write 0x2A at 0x8130904C is a separate operation and must not be confused with GC-AM Inquiry 0x12.
 - This explains the v08 source-switch probe and the transition from SegaBoot loader reads to game apploader reads.
 - Evidence: run #136 artifact 15283264737; Dolphin commit 44a1e006d172b426c489581ee1c362b82438438d.
+
+
+## 2026-11-28 — Secondary loader GC-AM Inquiry/Read command types
+
+- Inquiry command 0x12: 0x81300F18 -> 0x813012C8. This clears Dolphin's firmware-map flag.
+- Read command 0xA8: 0x81300DF4 -> 0x81300D24 -> 0x813012C8. It programs DMA destination 0xCC006014, length 0xCC006018 and start/control 0xCC00601C=3.
+- Game-apploader reads submitted through 0x8130AC08 eventually reach this Read path.
+- Raw DI command 0x2A at 0x8130904C is distinct from GC-AM Inquiry/Read.
