@@ -394,3 +394,13 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - This is a direct producer/consumer match for the save-region bounds and the same apploader hand-off in both directions.
 - VS2002 entrypoint also checks OSExecParams pointer 0x800000F4 field +0x0C for boot-mode values 2/3 before invoking an OS-supplied callback; that callback is outside the DOL image.
 - Evidence: run #129, artifact 15283807554.
+
+
+## 2026-11-28 — SegaBoot DI request queue and DMA path
+
+- 0x80059214 builds a DI request descriptor with offset +0x10, length +0x14, destination +0x18, callback/flags +0x28, status +0x0C and request type 1 at +0x08.
+- 0x80059D94 queues it in one of four linked lists; 0x800585B0 dispatches requests and 0x800587D8 handles the read state machine.
+- 0x8005601C writes transfer length to DI MMIO 0xCC006018, records transfer metadata at 0x800B3470+0xC4..0xCC and calls 0x80055F4C to start the transfer.
+- 0x80059664 polls descriptor status and returns complete when state==3. 0x80059620 writes 0x2A to DI command register 0xCC006000 and clears pending status.
+- The 0x2440 apploader read is queued and DMA-dispatched through the normal SegaBoot DI scheduler, not a special-case direct memory copy.
+- Evidence: run #132 artifact 15283363472; follow-up traces the start helper and private image header metadata.
