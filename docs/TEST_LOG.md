@@ -180,3 +180,16 @@ Record exact artifact version, toolchain/container tag, emulator version or hard
 - v11's cold-reset behavior is not a valid TEST-menu implementation and must not be reused. No new reset probe was created.
 - Emulator: no new user test requested; this is static reverse-engineering work.
 - Real Triforce: not tested.
+
+
+## 2026-11-28 — Virtua Striker 2002 gameplay TEST reset path: STATIC ANALYSIS PASS
+
+- Reference: private `tf-virtuastriker2002_SBEY.7z`; extracted image `GVSJ8P`, BOOT.ID `SBEY`. The archive checksum was verified in CI; the DOL payload remains private to the runner.
+- Input mapping: `0x8005471C` reads JVS system TEST bit `0x80` and sets internal bit `0x4000`; pending-test flag is `-0x1338(r13)`.
+- Gameplay handler: main loop at `0x8005C0E8` calls `0x80054620`. With TEST pending and game Test Menu inactive (`-0x12b4(r13)==0`), it builds a 256-byte saved-region buffer, sets the first word to 1, and calls `0x801C6598`.
+- Reset helper: `0x801C6598` copies the 256-byte buffer to `0x811FFF00` and performs the reset hand-off.
+- Distinction: the game's in-memory Test Menu loop uses `-0x12b8(r13)` and is entered at `0x8005C260`; the gameplay TEST handler does not set that variable. Game Test Menu EXIT at `0x8005C310` uses the same saved-region reset helper.
+- Result: **STATIC ANALYSIS PASS** — VS2002 implements a TEST-triggered test-mode reset hand-off. This is not yet a user-tested SegaBoot/System Menu launch.
+- Evidence: analysis workflow run #69, [GitHub Actions](https://github.com/cdmn1/triforce-ikrg/actions/runs/46178177787), metadata artifact ID `15276811298`.
+- Manual cross-check: Virtua Striker 2002 service manual, section 6-1 SYSTEM TEST MODE and section 6-2 GAME TEST MODE: https://arcarc.xmission.com/PDF_Arcade_Manuals_and_Schematics/Virtua%20Striker%202002.pdf
+- Next: user test of the original reference in Dolphin 2609b: press JVS TEST during gameplay and report which menu appears after reset. Real Triforce remains untested.
