@@ -1014,6 +1014,77 @@ def main():
                     insn = instruction_by_address[address]
                     lines.append(f"0x{insn.address:08X}: {insn.mnemonic} {insn.op_str}")
 
+    # Trace the actual JVS command-table consumers discovered in the DOL.
+    # These are data-backed references to the descriptor block containing
+    # the JVS 0x20 SwitchInput request, not guesses based on immediate masks.
+    lines.append("")
+    lines.append("JVS COMMAND-TABLE CONSUMER ROUTINES:")
+    jvs_consumer_targets = (0x800E8B3C, 0x800EA1E8, 0x800F8E10,
+                            0x801AA124, 0x801AAF6C, 0x801AC530)
+    for target in jvs_consumer_targets:
+        if target not in instruction_by_address:
+            lines.append(f"-- target 0x{target:08X}: not decoded --")
+            continue
+        at = ordered.index(target)
+        starts = [a for a in ordered[max(0, at - 500):at + 1]
+                  if instruction_by_address[a].mnemonic == "stwu"
+                  and instruction_by_address[a].op_str.startswith("r1, -")]
+        start = starts[-1] if starts else ordered[max(0, at - 24)]
+        ends = [a for a in ordered[at:min(len(ordered), at + 1400)]
+                if instruction_by_address[a].mnemonic == "blr"]
+        end = ends[0] if ends else ordered[min(len(ordered) - 1, at + 220)]
+        callers = [a for a, op in calls
+                   if op.strip().lower() in (hex(start), f"0x{start:08x}",
+                                              hex(target), f"0x{target:08x}")]
+        lines.append(f"-- target 0x{target:08X}; routine 0x{start:08X}..0x{end:08X}; callers: " +
+                     (", ".join(f"0x{x:08X}" for x in callers[:30]) or "(no direct BL callers)") + " --")
+        for address in ordered[ordered.index(start):ordered.index(end) + 1]:
+            insn = instruction_by_address[address]
+            lines.append(f"0x{insn.address:08X}: {insn.mnemonic} {insn.op_str}")
+
+    # Trace code references to the two global structures read by the
+    # Virtua Striker INPUT TEST page. The first is used as a table base;
+    # the second is indexed in 0x48-byte records.
+    lines.append("")
+    lines.append("INPUT-TEST GLOBAL STRUCTURE REFERENCES (0x804237D0-0x80423900):")
+    input_global_refs = []
+    for pos, insn in enumerate(all_instructions):
+        if insn.mnemonic not in ("lis", "addis") or len(insn.operands) < 2:
+            continue
+        if insn.operands[-1].type != PPC_OP_IMM:
+            continue
+        high = insn.operands[-1].imm & 0xFFFF
+        if high not in (0x8042, 0x8043):
+            continue
+        base_reg = insn.operands[0].reg
+        for nxt in all_instructions[pos + 1:pos + 12]:
+            ops = nxt.operands
+            if (nxt.mnemonic not in ("addi", "ori") or len(ops) < 3
+                    or ops[1].reg != base_reg or ops[-1].type != PPC_OP_IMM):
+                continue
+            low = ops[-1].imm
+            value = (((high << 16) + low) & 0xFFFFFFFF if nxt.mnemonic == "addi"
+                     else ((high << 16) | (low & 0xFFFF)))
+            if 0x80423700 <= value < 0x80423900:
+                input_global_refs.append((value, insn.address, nxt.address))
+                break
+    for value, high_addr, low_addr in input_global_refs:
+        at = ordered.index(high_addr)
+        starts = [a for a in ordered[max(0, at - 500):at + 1]
+                  if instruction_by_address[a].mnemonic == "stwu"
+                  and instruction_by_address[a].op_str.startswith("r1, -")]
+        start = starts[-1] if starts else ordered[max(0, at - 20)]
+        ends = [a for a in ordered[at:min(len(ordered), at + 1400)]
+                if instruction_by_address[a].mnemonic == "blr"]
+        end = ends[0] if ends else ordered[min(len(ordered) - 1, at + 220)]
+        callers = [a for a, op in calls
+                   if op.strip().lower() in (hex(start), f"0x{start:08x}")]
+        lines.append(f"-- global 0x{value:08X} constructed at 0x{high_addr:08X}/0x{low_addr:08X}; routine 0x{start:08X}..0x{end:08X}; callers: " +
+                     (", ".join(f"0x{x:08X}" for x in callers[:20]) or "(none found)") + " --")
+        for address in ordered[ordered.index(start):ordered.index(end) + 1]:
+            insn = instruction_by_address[address]
+            lines.append(f"0x{insn.address:08X}: {insn.mnemonic} {insn.op_str}")
+
     lines.append(f"SELECTED DOL STRINGS: {len(strings)}")
     for offset, value in strings[:100]:
         lines.append(f"file+0x{offset:X}: {value}")
