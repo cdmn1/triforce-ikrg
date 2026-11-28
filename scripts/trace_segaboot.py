@@ -3,7 +3,7 @@
 import argparse, hashlib, re, struct
 from pathlib import Path
 from capstone import Cs, CS_ARCH_PPC, CS_MODE_32, CS_MODE_BIG_ENDIAN, CS_OP_REG
-from capstone.ppc import PPC_OP_IMM, PPC_OP_MEM, PPC_REG_R2, PPC_REG_R13
+from capstone.ppc import PPC_OP_IMM, PPC_OP_MEM, PPC_REG_R1, PPC_REG_R2, PPC_REG_R13
 
 TERMS = re.compile(rb"(system menu|game test|enter game|test menu|virtua striker|sega.?boot|select game|exit|service|jvs|dimm|media board|firmware|network|ctest|testmain|testbase|clogo)", re.I)
 
@@ -227,7 +227,7 @@ def main():
         ix=addr_index[target]; start=ix
         while start>0 and ix-start<300:
             x=ins[start]
-            if x.mnemonic=="stwu" and x.operands and x.operands[0].type==CS_OP_REG and x.operands[0].reg==1:
+            if x.mnemonic=="stwu" and x.operands and x.operands[0].type==CS_OP_REG and x.operands[0].reg==PPC_REG_R1:
                 break
             if ins[start-1].mnemonic=="blr": break
             start-=1
