@@ -192,7 +192,7 @@ Record exact artifact version, toolchain/container tag, emulator version or hard
 - Result: **STATIC ANALYSIS PASS** — VS2002 implements a TEST-triggered test-mode reset hand-off. This is not yet a user-tested SegaBoot/System Menu launch.
 - Evidence: analysis workflow run #69, [GitHub Actions](https://github.com/cdmn1/triforce-ikrg/actions/runs/46178177787), metadata artifact ID `15276811298`.
 - Manual cross-check: Virtua Striker 2002 service manual, section 6-1 SYSTEM TEST MODE and section 6-2 GAME TEST MODE: https://arcarc.xmission.com/PDF_Arcade_Manuals_and_Schematics/Virtua%20Striker%202002.pdf
-- Next: user test of the original reference in Dolphin 2609b: press JVS TEST during gameplay and report which menu appears after reset. Real Triforce remains untested.
+- Closed: the user has confirmed the gameplay TEST -> Triforce SYSTEM MENU transition in Dolphin 2609b. Do not request this test again. Real Triforce remains untested.
 
 
 ## 2026-11-28 — TEST-to-Triforce SYSTEM MENU: USER-CONFIRMED PASS
@@ -210,7 +210,7 @@ Record exact artifact version, toolchain/container tag, emulator version or hard
 - `AMMediaboard::Init` loads `segaboot.gcm` into a 2 MiB firmware buffer and marks test-menu firmware available. `GetTestMenu()` gates the emulator's JVS TEST input mapping.
 - A DI read at byte offset `0x2440`, with saved-region word `0x811FFF00 == 1` and no SegaBoot signature at `0x8006BF70`, enables firmware-map mode. Subsequent reads use the SegaBoot firmware buffer; Inquiry clears the map flag.
 - This confirms the v08 DI source-switch probe and explains the firmware read path. It does not alone prove PPC reset or menu launch; the user's prior Dolphin test confirms the visible Triforce SYSTEM MENU destination.
-- Next focus: System Menu ENTER GAME TEST selection and the VS2002 startup condition that selects the game's Test Menu loop.
+- Confirmed user-visible behavior: ENTER GAME TEST opens the VS2002 GAME TEST MENU. Continue static analysis of SegaBoot's selection dispatch and warm-relaunch behavior; no further user menu test is pending.
 
 
 ## 2026-11-28 — SegaBoot firmware asset and initial analysis
@@ -224,7 +224,7 @@ Record exact artifact version, toolchain/container tag, emulator version or hard
 - Firmware keyword scan found 88 relevant strings, including SYSTEM MENU at `0x8006C7C0` and ENTER GAME TEST at `0x8006C8D0`.
 - Initial PPC analysis decoded 1,021 instructions but found no direct address-construction references to those strings. This is a useful first inventory, not yet a launch-path trace.
 - Firmware and game payloads were not included in the artifact. Only metadata and disassembly reports were uploaded.
-- Next: improve SegaBoot PPC code/data analysis and trace ENTER GAME TEST through its media-board launch command to VS2002's GAME TEST startup state.
+- Next: improve SegaBoot PPC code/data analysis and trace ENTER GAME TEST through its media-board launch command. The resulting launch behavior is already user-confirmed in Dolphin; only the low-level implementation remains to be reconstructed.
 
 
 ## 2026-11-28 — Virtua Striker 2002 save-region registration identified
@@ -235,5 +235,5 @@ Record exact artifact version, toolchain/container tag, emulator version or hard
 - The helper is reached from both gameplay TEST (caller 0x800546EC) and GAME TEST MENU EXIT (caller 0x8005C310).
 - This proves VS2002 registers the 256-byte wake region for preservation across restart; it is not merely writing a magic word and hoping it survives.
 - OpenGP's Triforce SDK notes independently document OSSetSaveRegion -> OSResetSystem -> OSGetExecParams restoring the region at the next boot. The VS2002 manual says System Menu ENTER GAME TEST enters the individual game test mode.
-- The one remaining empirical check is selecting ENTER GAME TEST in Dolphin after the already-confirmed gameplay TEST -> SYSTEM MENU transition. Expected result: VS2002 relaunches and enters its internal GAME TEST MENU. If it returns to gameplay, inspect the SegaBoot menu launch/restart path; if it hangs, capture the screen and Dolphin log.
+- Closed: the user has already confirmed that selecting ENTER GAME TEST opens the VS2002 GAME TEST MENU with game-specific settings, including difficulty and input tests. Do not request another screenshot or repeat demonstration. The remaining task is static reconstruction of SegaBoot's menu-selection and launch path.
 - Added scripts/trace_segaboot.py and a CI run to improve SegaBoot PPC xrefs. Run #74 is still in progress at the time of this log entry; its report must be reviewed before claiming a low-level SegaBoot handler trace.
