@@ -296,3 +296,12 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - Do not yet equate 0x80003100 with the VS2002 0x811FFF00 save-region marker; inspect the config helpers and block layout first.
 - Next: trace 0x80013754, 0x8001BA08, 0x8001B60C and 0x8001B7E8 to establish how boot mode is derived.
 - Evidence: run #114 artifact 15283095606.
+
+
+## 2026-11-28 — Corrected CApp run-loop identification
+
+- Corrected the earlier interpretation of 0x8003927C: it is the post-app callback/finalization tail and ends at 0x80055A54 -> 0x8001C664, an unconditional spin loop.
+- The real interactive CApp loop is 0x8001C2E8, called from 0x8000B484 at 0x8000B6D8. It calls CApp vtable methods +0x10 and +0x14, with 0x80007998 and 0x800078FC between iterations, until a method returns negative.
+- After this loop returns, startup code calls 0x8001C358 to dispose of CApp, then 0x8000BB50 with the app/config/result buffers. This is now the primary launch-handoff target.
+- Next: trace 0x8000BB50, 0x8001C358, 0x80007998 and 0x800078FC. No user test is needed.
+- Evidence: run #114 artifact 15283095606.
