@@ -23,9 +23,21 @@ def main():
     lines=["SEGABOOT PPC CODE/DATA XREF TRACE","Firmware bytes are never included.",
            f"SHA256: {hashlib.sha256(b).hexdigest()}",f"DOL OFFSET: 0x{dol:X}",f"ENTRY: 0x{entry:08X}"]
     for i,o,v,n in sections: lines.append(f"SECTION {i}: file+0x{o:X} VA=0x{v:08X} size=0x{n:X}")
+    app_entry=app_src_rel=app_size=app_src_off=app_aligned=None
+    date=""
     if len(b)>=0x2460:
-        lines.append("\\nMEDIA-BOARD APPLOADER HEADER AT 0x2440")
-        lines.append("DATE/HEADER ASCII: "+b[0x2444:0x2454].split(b"\\x00")[0].decode("ascii","replace"))
+        app_entry,app_src_rel,app_size=struct.unpack_from(">III",b,0x2450)
+        app_src_off=0x2440+0x20+app_src_rel
+        app_aligned=(app_size+0x1f)&~0x1f
+        date=b[0x2440:0x2450].split(bytes([0]),1)[0].decode("ascii","replace")
+        lines.append(chr(10)+"MEDIA-BOARD APPLOADER HEADER AT 0x2440")
+        lines.append("DATE: "+date)
+        lines.append(f"HEADER +0x10: 0x{app_entry:08X} (unresolved field)")
+        lines.append(f"BODY SOURCE RELATIVE OFFSET: 0x{app_src_rel:X}")
+        lines.append(f"BODY FILE OFFSET: 0x{app_src_off:X}")
+        lines.append(f"BODY LENGTH: 0x{app_size:X}")
+        lines.append(f"ALIGNED READ LENGTH: 0x{app_aligned:X}")
+        lines.append("BODY DESTINATION: 0x81300000")
         for off in range(0,0x20,4):
             lines.append(f"0x{0x2440+off:08X}: {struct.unpack_from('>I',b,0x2440+off)[0]:08X}")
     strings=[]
@@ -411,6 +423,33 @@ def main():
     for x,ea,raw,resolved in data_refs[:1000]:
         extra=f" -> 0x{raw:08X} {resolved}" if raw is not None else (f" {resolved}" if resolved else "")
         lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str} [EA 0x{ea:08X}]{extra}")
+    if app_src_off is not None and app_size and app_src_off+app_size<=len(b):
+        app_bytes=b[app_src_off:app_src_off+app_size]
+        app_ins=list(md.disasm(app_bytes,0x81300000))
+        app_lines=["SEGABOOT SECONDARY APPLOADER DISASSEMBLY",
+                   "Firmware bytes are never included.",
+                   f"IMAGE SHA256: {hashlib.sha256(b).hexdigest()}",
+                   f"DATE: {date}",
+                   f"HEADER WORD +0x10: 0x{app_entry:08X}",
+                   f"SOURCE FILE OFFSET: 0x{app_src_off:X}",
+                   f"BODY LENGTH: 0x{app_size:X}",
+                   f"ALIGNED READ LENGTH: 0x{app_aligned:X}",
+                   "LOAD ADDRESS: 0x81300000",
+                   f"DECODED PPC INSTRUCTIONS: {len(app_ins):,}"]
+        from collections import Counter
+        call_targets=Counter()
+        for x in app_ins:
+            if x.mnemonic in ("bl","bla") and x.operands and x.operands[0].type==PPC_OP_IMM:
+                call_targets[x.operands[0].imm&0xffffffff]+=1
+        app_lines.append(chr(10)+"DIRECT CALL TARGETS:")
+        for target,count in call_targets.most_common():
+            app_lines.append(f"0x{target:08X}: {count}")
+        app_lines.append(chr(10)+"FULL DISASSEMBLY:")
+        for x in app_ins:
+            app_lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str}")
+        app_output=a.output.with_name("segaboot-apploader-disasm.txt")
+        app_output.write_text(chr(10).join(app_lines)+chr(10),encoding="utf-8")
+        print(f"Wrote {app_output}: {len(app_ins):,} PPC instructions")
     a.output.parent.mkdir(parents=True,exist_ok=True)
     a.output.write_text("\n".join(lines)+"\n",encoding="utf-8")
     print(f"Wrote {a.output}: {len(lines):,} lines; {len(ins):,} PPC instructions; {len(slots)} string pointers; {len(toc_hits)} TOC hits")
