@@ -2,7 +2,7 @@
 
 Research and development project to establish a reproducible workflow for building, packaging, validating and booting custom software on Sega/Namco/Nintendo Triforce arcade hardware.
 
-**Current milestone:** Both user-visible menu transitions are confirmed in Dolphin 2609b: gameplay TEST reaches the Triforce SYSTEM MENU, and selecting ENTER GAME TEST opens the VS2002-specific GAME TEST MENU with settings such as difficulty and input tests. VS2002 static analysis confirms that the reset helper copies the 256-byte wake marker to `0x811FFF00`, registers the preserved region (`0x811FFF00..0x81200000`), and requests a reset. OpenGP documents the matching Triforce SDK save/restore contract. The remaining work is static reconstruction of SegaBoot's menu-selection dispatch and game relaunch path—not another user menu test. The firmware's `CTestMain` class and vtable are located, and the special ENTER GAME TEST selection is statically traced through CTestMain -> CTest -> CApp to outer state flag `0x2C4`. The CApp run loop and post-loop hand-off are now traced: ENTER GAME TEST sets `0x2C4=1`, the firmware writes the wake marker into the 256-byte region at `0x811FFF00`, registers it, and requests a reset. The remaining static target is confirming the OS routine bodies and the reset's return through the normal DIMM game-load path. Real Triforce hardware has not been tested.
+**Current milestone:** Both user-visible menu transitions are confirmed in Dolphin 2609b: gameplay TEST reaches the Triforce SYSTEM MENU, and selecting ENTER GAME TEST opens the VS2002-specific GAME TEST MENU with settings such as difficulty and input tests. Static analysis now reconstructs the SegaBoot side of the round trip: ENTER GAME TEST produces CApp mode flag `0x2C4=1`; post-loop handler `0x8000BB50` writes that flag into a 256-byte wake buffer; `0x8001365C` copies it to `0x811FFF00`, registers `0x811FFF00..0x81200000` through `0x80052C90`, and enters the firmware reset/shutdown path `0x80052DEC`. On startup, `0x80013754` retrieves the preserved-region bounds through `0x80052C9C` and restores the 256-byte state into the CApp configuration, whose first word initializes the mode flag. This matches the VS2002 game's own OSSetSaveRegion/OSResetSystem pattern and explains how the selected game resumes in its own GAME TEST mode. Remaining work is to verify the low-level reset helper and normal post-reset DIMM game-load path. No further user menu test is needed. Real Triforce hardware has not been tested.
 
 ## Status
 
@@ -26,7 +26,7 @@ Research and development project to establish a reproducible workflow for buildi
 | Gameplay TEST to Triforce SYSTEM MENU | User-confirmed in Dolphin 2609b |
 | VS2002 wake-marker save-region registration | Static DOL analysis confirmed: 0x811FFF00..0x81200000 |
 | SYSTEM MENU ENTER GAME TEST to VS2002 GAME TEST MENU | User-confirmed in Dolphin 2609b; game-specific settings visible |
-| SegaBoot menu-selection PPC trace | ENTER GAME TEST dispatch traced through CTestMain -> CTest -> CLogo; outer flag `0x2C4` set; final game relaunch operation still under analysis |
+| SegaBoot menu-selection PPC trace | ENTER GAME TEST dispatch and 256-byte saved-region reset hand-off statically traced; low-level reset and post-reset DIMM reload follow-up ongoing |
 
 The reference analysis workflow downloads the supplied Virtua Striker 2002 archive to temporary GitHub runner storage, extracts it there, and uploads only small text reports. The game image and extracted game data are not committed or uploaded as workflow artifacts.
 
