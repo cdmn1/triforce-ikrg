@@ -393,3 +393,18 @@ This confirms the symmetric architecture at both ends: the game and SegaBoot eac
 The VS2002 entrypoint also reads the OSExecParams pointer at `0x800000F4` and checks its field at `+0x0C` for values 2/3 before invoking an OS-supplied callback pointer. This is consistent with the boot-mode dispatch described by OpenGP; the callback itself lives outside the DOL and is not statically decoded here.
 
 CI evidence: game startup/apploader trace run #129, https://github.com/cdmn1/triforce-ikrg/actions/runs/46196283880, metadata-only artifact 15283807554. Firmware and game payloads remain excluded.
+
+
+## DI read request queue and DMA dispatch reconstructed (2026-11-28)
+
+The apploader reads are not raw one-off register writes; SegaBoot submits them through its asynchronous media-board DI request queue:
+
+- 0x80059214 builds a request descriptor: media offset at +0x10, byte length at +0x14, destination buffer at +0x18, callback/flags at +0x28, initial status at +0x0C, and request type 1 at +0x08.
+- 0x80059D94 inserts the descriptor into one of four linked request queues. 0x80059D5C initializes the queue sentinels; 0x80059E9C checks whether any queue is pending; 0x80059DFC removes the next request.
+- 0x800585B0 is the queue dispatcher. It selects a request and drives the command state machine in 0x800587D8.
+- The read path programs the transfer through 0x8005601C: it writes the transfer length to DI MMIO 0xCC006018, stores buffer/transfer metadata in the shared request block at 0x800B3470+0xC4..0xCC, and calls the low-level start helper at 0x80055F4C.
+- 0x80059664 polls the request status at descriptor +0x0C and reports completion when the state reaches 3. 0x80059620 prepares the DI controller by writing 0x2A to 0xCC006000 and clearing pending status globals.
+
+This confirms the full firmware read path: request descriptor -> queue insertion -> dispatcher/state machine -> DI DMA start -> completion poll. The apploader header read is 0x20 bytes at offset 0x2440; the body read uses the header-derived source offset and destination 0x81300000. The next trace captures the low-level 0x80055F4C start helper and the exact 0x2440 header fields from the private SegaBoot image.
+
+CI evidence: DI queue/DMA helper bodies in run #132, https://github.com/cdmn1/triforce-ikrg/actions/runs/46196655956, artifact 15283363472. The follow-up header/helper pass is running separately.
