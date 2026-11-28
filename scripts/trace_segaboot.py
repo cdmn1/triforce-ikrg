@@ -90,6 +90,7 @@ def main():
             if x.mnemonic!=".byte": ins.append(x)
     ins.sort(key=lambda x:x.address)
     byaddr={x.address:x for x in ins}
+    addr_index={x.address:i for i,x in enumerate(ins)}
     lines.append(f"\nDECODED VALID PPC INSTRUCTIONS (skip-data enabled): {len(ins):,}")
     # Report all register-relative TOC/SDA accesses and all r2/r13 writes.
     baseops=[]
@@ -228,7 +229,6 @@ def main():
             for y in ins[jx:je+1]:
                 lines.append(f"0x{y.address:08X}: {y.mnemonic} {y.op_str}")
     # Dump the CTest/CTestMain construction chain and related factory routines.
-    addr_index={x.address:i for i,x in enumerate(ins)}
     extra_targets=(0x8000EE7C,0x8000F490,0x8000E934,0x8000EDE8,0x8006A43C,0x8006BB08,0x8006AE94,0x8006AED8,0x8006BB28,0x8006BB70,0x8006BB8C,0x8006BBC0,0x8006BBCC,0x8006BBF8,0x8000C5A0,0x8004F924)
     lines.append(f"\\nCTest MENU CONSTRUCTION/FAÇTORY BODIES")
     for target in extra_targets:
@@ -265,7 +265,7 @@ def main():
         for y in ins[ix:end+1]:
             lines.append(f"0x{y.address:08X}: {y.mnemonic} {y.op_str}")
     # Dump full bodies of methods referenced by the outer CTest class vtable.
-    ctest_targets=sorted({target for slot,target,sec in code_ptrs if 0x8006EE00 <= slot <= 0x8006EE60})
+    ctest_targets=sorted({target for slot,target,sec in code_ptrs if 0x8006EDF8 <= slot <= 0x8006EE60})
     lines.append(f"\\nCTest VTABLE METHOD BODIES ({len(ctest_targets)} targets)")
     for target in ctest_targets:
         if target not in addr_index: continue
