@@ -248,3 +248,16 @@ Record exact artifact version, toolchain/container tag, emulator version or hard
 - Mapped the System Menu item descriptors and IDs at 0x8006C910 onward. The ordinary diagnostic entries map to IDs; the two ENTER GAME TEST descriptors at 0x8006C8E0 and 0x8006C8F8 are outside that diagnostic array, suggesting a distinct/special selection path. This remains a static-analysis lead, not yet a proven dispatch.
 - CI trace artifacts: run #91 (run ID 46190672610) and run #95 (run ID 46190989218). Metadata-only artifacts; no firmware payload uploaded.
 - Next: inspect complete CTestMain virtual method bodies and indirect dispatch callsites, then follow the selected action into the media-board/game relaunch path. No user test is pending.
+
+
+
+## 2026-11-28 — SegaBoot ENTER GAME TEST action translated through CTest/CLogo
+
+- CTestMain method 0x8000F2B4 handles up/down navigation and TEST confirmation. It cycles selection indices 0..10 and skips index 9 when the parent/game-state field at offset 0x2D8 is zero, consistent with ENTER GAME TEST being unavailable without a loaded game.
+- CTestMain result method 0x8000F050 stores the selected index in 0x8008FD60 + (menu_index * 4). Special indices produce 0xC00A (index 9) and 0x800A (index 10).
+- CTest parent method 0x8000E934 reads those codes, detects the 0xC000 action bits, and uses bit 0x4000 to distinguish index 9 from index 10. It transitions to terminal state 2 and sets its action flag.
+- CTest status method 0x8000E890 reports action 3 for 0xC00A (ENTER GAME TEST) and action 0 for 0x800A (EXIT).
+- CLogo outer manager method 0x8000C050 receives action 3, clears the active menu child, sets outer flag 0x2C4=1, and returns -1. EXIT follows the normal/previous-menu path.
+- This closes the special menu selection dispatch through CTestMain -> CTest -> CLogo. The remaining unresolved part is the outer main-loop handling of flag 0x2C4 and the exact media-board/restart call that relaunches the loaded game. CLogo destructor 0x8000C2B0 calls helper 0x8006BB08; include this helper in the next focused trace.
+- CI trace: run #105, run ID 46192476861, metadata-only artifact ID 15282526803. No firmware payload included.
+- No user test or screenshot is required; the end-to-end Dolphin menu result is already confirmed.
