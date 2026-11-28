@@ -262,3 +262,19 @@ The first entrypoint trace correctly found 0x8003927C and its callback tables, b
 The actual application loop is 0x8001C2E8. SegaBoot calls it from 0x8000B484 at 0x8000B6D8, passing the CApp object at stack+0x2F0. It repeatedly calls vtable offsets +0x10 and +0x14 on that object, with 0x80007998 and 0x800078FC between iterations, and exits when either virtual call returns a negative value. This is the execution loop that runs the CApp System Menu manager and processes the ENTER GAME TEST transition.
 
 Immediately after the loop returns, 0x8000B484 calls 0x8001C358 to dispose of the app object, then calls 0x8000BB50 with the object/configuration/result buffers. That post-loop handler is now the primary target for the game-test launch hand-off. The next trace adds 0x8000BB50, 0x8001C358, 0x80007998 and 0x800078FC so we can follow the exact path from CApp mode 1 to the media-board/game boot action.
+
+
+
+## CApp startup and menu run-loop call chain (2026-11-28)
+
+The DOL entrypoint and CApp object lifecycle are now connected:
+
+- SegaBoot entrypoint is 0x80005418. It performs startup initialization through 0x8000B484, then enters the DOL's static initialization sequence at 0x8003927C.
+- 0x8000B484 prepares the firmware environment and constructs the CApp object at stack address r1+0x2F0 by calling constructor 0x8000C4C4.
+- CApp constructor 0x8000C4C4 initializes the media-board subsystem through 0x8006BB28, initializes its base state, parses configuration values, and sets its initial mode flag at object offset 0x2C4.
+- 0x8000B484 then calls 0x8001C408 to prepare the CApp object and 0x8001C2E8 to run it.
+- 0x8001C2E8 is a loop: it repeatedly invokes the object's virtual methods at vtable offsets 0x10 and 0x14, then repeats while the update method returns non-negative. For CApp these resolve to 0x8000C050 and 0x8000BFF4.
+- The previously traced ENTER GAME TEST action makes CApp::0x8000C050 return -1 after setting object flag 0x2C4=1. This is the condition that exits the CApp run loop.
+- After the run loop returns, 0x8000B484 calls post-loop handlers 0x8000BB50 and 0x8001C358, then performs further cleanup/transition work. Their exact handling of flag 0x2C4 and the media-board/game relaunch are the current target.
+
+This confirms the menu selection is not itself the media-board launch call: it exits the CApp run loop with a mode flag, and the startup routine handles the resulting state after the loop. The next CI trace dumps the post-loop handlers and related cleanup functions.
