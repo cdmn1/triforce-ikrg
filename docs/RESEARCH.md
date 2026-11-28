@@ -132,3 +132,16 @@ Inspection of Dolphin source at commit `44a1e006d172b426c489581ee1c362b82438438d
 - Subsequent DI Read commands copy data from the loaded `s_firmware` buffer rather than the game DIMM image while that map is active. An Inquiry command clears the firmware-map flag. `FirmwareMap(bool)` itself only changes this source-selection flag.
 
 This explains why the v08 probe could read the SegaBoot GCM header after triggering the offset-`0x2440` path, and why that probe alone did not prove the CPU booted the firmware. The user's already-confirmed Dolphin observation (TEST during gameplay reaches the Triforce SYSTEM MENU) supplies the end-to-end visible boot result. The remaining reverse-engineering target is the **System Menu's ENTER GAME TEST selection and the game's startup state that selects its Test Menu loop**, not the TEST-to-System-Menu path.
+
+
+## SegaBoot/System Menu firmware image: first static pass (2026-11-28)
+
+The private release now includes `segaboot.gcm`. CI downloaded it through the existing `TRIFORCE_ASSETS_TOKEN`, checked its exact 2 MiB size and SHA-256, and analyzed it without including firmware bytes in the artifact.
+
+- SegaBoot image SHA-256: `9a2eee93f5ed961aea4b12a318e2b4a54fa69a31239c1378b8bef6ea02e90391`.
+- Standard GameCube/Triforce image magic: valid.
+- DOL offset: `0x18000`; entry: `0x80005418`; 10 file-backed sections, all within image bounds.
+- FST: 12 entries.
+- Extracted 88 menu/firmware keyword strings. Relevant confirmed labels include `SYSTEM MENU` (VA `0x8006C7C0`), `ENTER GAME TEST` (VA `0x8006C8D0`), `MEDIA BOARD TEST`, `JVS TEST`, and `NETWORK SETTING`. Firmware also contains startup/error text for media-board initialization, network checks, DIMM capacity and serial-number failures.
+- Initial PPC pass decoded 1,021 instructions but found no direct `lis/addi` or `lis/ori` references to the extracted menu strings. Therefore this pass identifies the menu resources and executable layout, but does **not** yet identify the ENTER GAME TEST handler or launch routine. The zero direct references are not evidence that the strings are unused; pointer tables, TOC-relative accesses, indirect calls, or non-DOL data structures may be involved.
+- Next analysis should improve code/data separation and trace the menu's input/state dispatch and media-board game-launch commands, then correlate the selected game identity/BOOT.ID with the VS2002 startup path that selects its GAME TEST loop.
