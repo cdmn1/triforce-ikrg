@@ -7,6 +7,7 @@ on:
       - "scripts/analyze_triforce_reference.py"
       - "scripts/analyze_triforce_ppc.py"
       - "scripts/analyze_segaboot.py"
+      - "scripts/trace_segaboot.py"
       - ".github/workflows/analyze-triforce-reference.yml"
   workflow_dispatch:
 
@@ -85,10 +86,13 @@ jobs:
             --output "$RUNNER_TEMP/triforce-reference/powerpc-analysis.txt"
           python3 scripts/analyze_segaboot.py "$RUNNER_TEMP/triforce-reference/segaboot.gcm" \
             --output "$RUNNER_TEMP/triforce-reference/segaboot-analysis.txt"
+          python3 scripts/trace_segaboot.py "$RUNNER_TEMP/triforce-reference/segaboot.gcm" \
+            --output "$RUNNER_TEMP/triforce-reference/segaboot-ppc-xrefs.txt"
           mkdir -p dist
           cp "$RUNNER_TEMP/triforce-reference/reference-analysis.txt" dist/
           cp "$RUNNER_TEMP/triforce-reference/powerpc-analysis.txt" dist/
           cp "$RUNNER_TEMP/triforce-reference/segaboot-analysis.txt" dist/
+          cp "$RUNNER_TEMP/triforce-reference/segaboot-ppc-xrefs.txt" dist/
           sha256sum dist/*.txt > dist/SHA256SUMS.txt
 
       - name: Upload metadata reports only
