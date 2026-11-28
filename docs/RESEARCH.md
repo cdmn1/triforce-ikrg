@@ -294,3 +294,17 @@ The 0x80052C90 / 0x80052DEC pair has the same argument shape and ordering as the
 This explains the complete design at a code-flow level: gameplay TEST asks the game to preserve a 256-byte region whose first word is 1 and reset; SegaBoot presents the SYSTEM MENU; choosing ENTER GAME TEST makes SegaBoot prepare that same first-word marker, register the same 0x811FFF00..0x81200000 region, and reset again so the selected game starts in its own GAME TEST mode. This is consistent with the user's already-confirmed Dolphin result. The remaining confirmation is to inspect 0x80052C90 and 0x80052DEC bodies and trace how the booted game is selected/relaunched after the reset.
 
 CI evidence: run #117, https://github.com/cdmn1/triforce-ikrg/actions/runs/46194614151, metadata-only artifact 15282997627. No firmware or game payload was uploaded.
+
+
+
+## CApp post-menu saved-region and reset hand-off (2026-11-28)
+
+The post-loop path now connects the CApp selection flag to the same 256-byte wake region used by the game:
+
+- After the CApp run loop exits, startup calls 0x8000BB50 with the CApp object, a destination buffer, and the source saved-region pointer.
+- 0x8000BB50 validates the source/destination pointers and the CApp saved-region fields at offsets 0x2E8 and 0x2EC. It clears the destination 0x100-byte buffer, writes its first word as 1 when CApp flag 0x2C4 is nonzero (otherwise 0), then copies the remaining saved-region bytes from the registered/source buffer. This is the firmware-side propagation of the GAME TEST wake marker.
+- Startup then calls 0x8001C358 for object/finalization cleanup.
+- It calls 0x8001365C with mode 1 and the prepared saved-region buffer. This routine performs baseboard/system cleanup, ensures a 0x100-byte region is placed at 0x811FFF00..0x81200000 (copying it there if the supplied pointer is outside the preserved range), then calls 0x80052C90 with start 0x811FFF00 and end 0x81200000, followed by 0x80052DEC with arguments (0,0,0).
+- That call sequence matches the documented OSSetSaveRegion -> OSResetSystem contract. The two firmware routines at 0x80052C90 and 0x80052DEC are being disassembled directly in the next CI pass to confirm their exact identities.
+
+This is the missing firmware-side connection: selecting ENTER GAME TEST sets CApp flag 0x2C4; the post-loop code turns that flag into the 0x811FFF00 wake word, registers the 256-byte region, and requests a system reset. The user has already confirmed that the subsequent Dolphin boot reaches the VS2002 GAME TEST MENU. Remaining static work is to verify the two OS routine implementations and trace the reset's return through SegaBoot's normal DIMM game-load path.
