@@ -308,3 +308,16 @@ The post-loop path now connects the CApp selection flag to the same 256-byte wak
 - That call sequence matches the documented OSSetSaveRegion -> OSResetSystem contract. The two firmware routines at 0x80052C90 and 0x80052DEC are being disassembled directly in the next CI pass to confirm their exact identities.
 
 This is the missing firmware-side connection: selecting ENTER GAME TEST sets CApp flag 0x2C4; the post-loop code turns that flag into the 0x811FFF00 wake word, registers the 256-byte region, and requests a system reset. The user has already confirmed that the subsequent Dolphin boot reaches the VS2002 GAME TEST MENU. Remaining static work is to verify the two OS routine implementations and trace the reset's return through SegaBoot's normal DIMM game-load path.
+
+
+## SegaBoot save-region API pair confirmed (2026-11-28)
+
+The focused trace now shows that the SegaBoot region-registration helper is a direct two-global setter:
+
+- `0x80052C90` stores its first argument at `-0x78C8(r13)` and its second at `-0x78C4(r13)`, then returns. This is the firmware's saved-region start/end registration pair, matching the behavior of VS2002's `0x801CB8E4` setter (`-0xA40(r13)` / `-0xA3C(r13)`).
+- The startup restore helper `0x80013754` calls `0x80052C9C` with two output pointers, compares the returned end/start values, and copies 0x100 bytes from the registered region into the CApp configuration buffer when the range is valid. The `0x52C9C` callee body is included in the next pass to verify the exact getter stores.
+- Thus the SegaBoot path is not merely writing a magic word to a fixed address: it registers the exact 256-byte interval, then retrieves and copies that same preserved interval on the next boot.
+
+The remaining low-level question is the exact reset implementation behind `0x80052DEC(0,0,0)`. Its body performs shutdown/callback processing and calls further system helpers, including `0x8001E2DC` and `0x80052950`; these are now being traced to distinguish the CPU reset call from baseboard/media-board teardown. Do not label `0x80052DEC` itself as a direct OSResetSystem wrapper until that final call chain is confirmed.
+
+Evidence: analysis run #119, https://github.com/cdmn1/triforce-ikrg/actions/runs/46194825226, metadata-only artifact 15282948262. No firmware/game payload included.
