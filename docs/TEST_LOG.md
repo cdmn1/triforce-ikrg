@@ -305,3 +305,16 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - After this loop returns, startup code calls 0x8001C358 to dispose of CApp, then 0x8000BB50 with the app/config/result buffers. This is now the primary launch-handoff target.
 - Next: trace 0x8000BB50, 0x8001C358, 0x80007998 and 0x800078FC. No user test is needed.
 - Evidence: run #114 artifact 15283095606.
+
+
+
+## 2026-11-28 — CApp run loop located
+
+- SegaBoot entrypoint 0x80005418 calls startup routine 0x8000B484, which constructs CApp at stack+0x2F0 via constructor 0x8000C4C4.
+- CApp constructor initializes the media-board subsystem through 0x8006BB28 and reads initial mode/configuration into object flag 0x2C4.
+- Startup calls 0x8001C408 to prepare CApp, then 0x8001C2E8 to run it.
+- 0x8001C2E8 repeatedly invokes CApp vtable methods at offsets +0x10 and +0x14, resolving to 0x8000C050 and 0x8000BFF4, and loops until a virtual method returns negative.
+- The ENTER GAME TEST path makes CApp::0x8000C050 return -1 after setting this+0x2C4=1, which exits the loop.
+- Immediately after the loop, startup calls 0x8000BB50 and 0x8001C358. Their handling of mode 1 and the media-board/game relaunch is the next target.
+- Analysis CI run #116, run ID 46194270431, metadata-only artifact 15283365197. No firmware or game payload included.
+- No user testing is required at this stage.
