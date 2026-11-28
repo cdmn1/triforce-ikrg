@@ -72,7 +72,7 @@ def main():
     for slot,target,sec in code_ptrs[:3000]:
         lines.append(f"CODEPTR SLOT 0x{slot:08X} (section {sec}) -> 0x{target:08X}")
     # Compact word map around the System Menu item descriptors and their adjacent tables.
-    for lo,hi in ((0x8006C600,0x8006C780),(0x8006C780,0x8006CA80),(0x8006CA80,0x8006CBA0),(0x8006EB00,0x8006EC20),(0x8006EC20,0x8006ED00),(0x8006EDC0,0x8006EF10),(0x800D1A40,0x800D1C00),(0x800D24F0,0x800D2570)):
+    for lo,hi in ((0x8006C600,0x8006C780),(0x8006C780,0x8006CA80),(0x8006CA80,0x8006CBA0),(0x8006EB00,0x8006EC20),(0x8006EC20,0x8006ED00),(0x8006EDC0,0x8006EF10),(0x800D1A40,0x800D1C00),(0x800D23E0,0x800D2460),(0x800D24F0,0x800D2570)):
         for i,o,v,n in sections:
             if v <= lo and hi <= v+n:
                 lines.append(f"\\nMENU DATA WORD MAP 0x{lo:08X}-0x{hi:08X}")
@@ -220,8 +220,20 @@ def main():
             lines.append(f"0x{y.address:08X}: {y.mnemonic} {y.op_str}")
     # Dump full bodies of methods referenced by the CLogo state-manager vtable.
     logo_targets=sorted({target for slot,target,sec in code_ptrs if 0x8006EC4C <= slot <= 0x8006EC70})
-    lines.append(f"\\nCLogo VTABLE METHOD BODIES ({len(logo_targets)} targets)")
+    lines.append(f"\\nCLASS VTABLE @0x8006EC38 METHOD BODIES ({len(logo_targets)} targets)")
     for target in logo_targets:
+        if target not in addr_index: continue
+        ix=addr_index[target]; end=ix
+        while end < len(ins)-1 and end-ix < 700:
+            if ins[end].mnemonic=="blr" and end>ix: break
+            end+=1
+        lines.append(f"-- CLASS EC38 METHOD 0x{target:08X} --")
+        for y in ins[ix:end+1]:
+            lines.append(f"0x{y.address:08X}: {y.mnemonic} {y.op_str}")
+    # Dump the actual CLogo vtable methods (class record at 0x800D1A78 -> 0x8006ED88).
+    actual_logo_targets=sorted({target for slot,target,sec in code_ptrs if 0x8006ED9C <= slot <= 0x8006EDC8})
+    lines.append(f"\\nCLogo VTABLE @0x8006ED88 METHOD BODIES ({len(actual_logo_targets)} targets)")
+    for target in actual_logo_targets:
         if target not in addr_index: continue
         ix=addr_index[target]; end=ix
         while end < len(ins)-1 and end-ix < 700:
