@@ -156,7 +156,8 @@ def main():
                     raw=struct.unpack_from(">I",b,fi)[0] if fi is not None and fi+4<=len(b) else None
                     data_refs.append((x,ea,raw,string_map.get(raw,"")))
         if not ops: continue
-        dest=ops[0].reg if ops[0].type==CS_OP_REG else None
+        is_store=x.mnemonic in ("stw","stwu","stb","sth")
+        dest=ops[0].reg if ops[0].type==CS_OP_REG and not is_store else None
         if dest is None: continue
         val=None
         if x.mnemonic=="lis" and len(ops)>=2 and ops[1].type==PPC_OP_IMM:
