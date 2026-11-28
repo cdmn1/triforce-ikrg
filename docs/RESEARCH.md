@@ -377,3 +377,19 @@ The low-level bodies show that 0x80052C90 and 0x80052C9C are adjacent but do not
 - 0x80052C9C writes the separate globals -0x7914(r13) and -0x7918(r13) to its output pointers. 0x80013754 uses this getter to locate and copy the OS-preserved region into the CApp startup configuration.
 
 Therefore, do not call 0x52C9C the getter for 0x52C90. One is the startup read of the OS-preserved region; the other is SegaBoot's exit-side registration of the range for its apploader hand-off. This distinction preserves the overall marker round-trip conclusion without conflating the two internal state pairs.
+
+
+## Game-side consumer of the same low-memory save-region hand-off (2026-11-28)
+
+The VS2002 startup trace closes the other side of the preserved-region contract:
+
+- SegaBoot's apploader loader `0x80052950` writes the saved-region start and end values to `0x812FDFF0` and `0x812FDFEC` (base `0x81300000` minus `0x2010` and `0x2014`) before reading the apploader.
+- VS2002 startup routine `0x801C7F08` reads those exact two addresses using the same `0x81300000` base and stores the values in its runtime globals at `-0xA88(r13)` and `-0xA8C(r13)`. It validates the interval against the available memory bounds and adjusts its memory clearing so the saved interval is retained.
+- This is a direct producer/consumer match: SegaBoot publishes the saved-region bounds in the low-memory hand-off structure, and the game startup code reads and honors them. The 256-byte data region at `0x811FFF00..0x81200000` is therefore protected through the apploader/game initialization boundary.
+- The game has its own apploader loader at `0x801CB72C`: it reads the 0x20-byte header from DI offset `0x2440`, reads the body directly to `0x81300000`, invalidates the instruction cache through `0x801C97C0`, and transfers control through `0x801CB6D8`. That trampoline calls its cache/synchronization helpers, then executes `sync; isync; mtlr r31; blr` to branch to the loaded apploader.
+
+This confirms the symmetric architecture at both ends: the game and SegaBoot each preserve the same 256-byte region, publish its bounds at `0x812FDFF0/0x812FDFEC`, load the media-board apploader from DI offset `0x2440`, and transfer control to it. The game-side and firmware-side code use different wrappers but the same hand-off memory layout and apploader destination.
+
+The VS2002 entrypoint also reads the OSExecParams pointer at `0x800000F4` and checks its field at `+0x0C` for values 2/3 before invoking an OS-supplied callback pointer. This is consistent with the boot-mode dispatch described by OpenGP; the callback itself lives outside the DOL and is not statically decoded here.
+
+CI evidence: game startup/apploader trace run #129, https://github.com/cdmn1/triforce-ikrg/actions/runs/46196283880, metadata-only artifact 15283807554. Firmware and game payloads remain excluded.
