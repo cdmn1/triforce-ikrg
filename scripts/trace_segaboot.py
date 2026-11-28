@@ -44,10 +44,11 @@ def main():
     for slot,target,sec in slots:
         lines.append(f"SLOT 0x{slot:08X} (section {sec}) -> 0x{target:08X}: {string_map[target]}")
     # Identify code-pointer tables embedded beside menu resources.
-    code_ranges=[(v,v+n) for i,o,v,n in sections if i < 7]
+    code_sections=[(i,o,v,n) for i,o,v,n in sections if v < 0x8006BC80]
+    data_sections=[(i,o,v,n) for i,o,v,n in sections if v >= 0x8006BC80]
+    code_ranges=[(v,v+n) for i,o,v,n in code_sections]
     code_ptrs=[]
-    for i,o,v,n in sections:
-        if i < 7: continue
+    for i,o,v,n in data_sections:
         part=b[dol+o:dol+o+n]
         for pos in range(0,len(part)-3,4):
             value=struct.unpack_from(">I",part,pos)[0]
@@ -69,7 +70,7 @@ def main():
                 break
     md=Cs(CS_ARCH_PPC,CS_MODE_32|CS_MODE_BIG_ENDIAN); md.detail=True; md.skipdata=True
     ins=[]
-    for i,o,v,n in sections[:7]:
+    for i,o,v,n in code_sections:
         code=b[dol+o:dol+o+n]
         for x in md.disasm(code,v):
             if x.mnemonic!=".byte": ins.append(x)
@@ -139,7 +140,7 @@ def main():
                 candidate_base=(slot-x.operands[2].imm)&0xffffffff
                 if candidate_base in bases:
                     addi_hits.append((x,slot,target,reg))
-    data_ranges=[(v,v+n) for i,o,v,n in sections if i >= 7]
+    data_ranges=[(v,v+n) for i,o,v,n in data_sections]
     toc_data=[]
     for x in ins:
         for op in x.operands:
