@@ -230,6 +230,28 @@ def main():
             lines.append(f"-- ENTRY STARTUP CALLEE 0x{target:08X} --")
             for y in ins[jx:je+1]:
                 lines.append(f"0x{y.address:08X}: {y.mnemonic} {y.op_str}")
+    # The entrypoint tail-branches into the long-lived firmware main loop.
+    # Trace that target separately: it owns the top-level app/update dispatch.
+    main_target=0x8003927C
+    if main_target in addr_index:
+        jx=addr_index[main_target]; je=jx
+        while je < len(ins)-1 and je-jx < 5000:
+            if ins[je].mnemonic=="blr" and je>jx: break
+            je+=1
+        main_body=ins[jx:je+1]
+        lines.append(f"\\nSEGABOOT POST-STARTUP MAIN LOOP 0x{main_target:08X} ({len(main_body)} instructions)")
+        main_calls=[]
+        for y in main_body:
+            lines.append(f"0x{y.address:08X}: {y.mnemonic} {y.op_str}")
+            if y.mnemonic in ("bl","bla") and y.operands and y.operands[0].type==PPC_OP_IMM:
+                main_calls.append(y.operands[0].imm&0xffffffff)
+        lines.append("MAIN LOOP DIRECT CALL TARGETS: "+", ".join(f"0x{x:08X}" for x in main_calls))
+        # Capture indirect calls with their preceding object/vtable loads.
+        for k,y in enumerate(main_body):
+            if y.mnemonic=="mtctr" and any(z.mnemonic in ("bctrl","bctr") for z in main_body[k+1:k+4]):
+                lines.append(f"-- MAIN LOOP INDIRECT DISPATCH @0x{y.address:08X} --")
+                for z in main_body[max(0,k-8):min(len(main_body),k+5)]:
+                    lines.append(f"0x{z.address:08X}: {z.mnemonic} {z.op_str}")
     # Dump the CTest/CTestMain construction chain and related factory routines.
     extra_targets=(0x8000EE7C,0x8000F490,0x8000E934,0x8000EDE8,0x8006A43C,0x8006BB08,0x8006AE94,0x8006AED8,0x8006BB28,0x8006BB70,0x8006BB8C,0x8006BBC0,0x8006BBCC,0x8006BBF8,0x8000C5A0,0x8003927C,0x8004F924)
     lines.append(f"\\nCTest MENU CONSTRUCTION/FAÇTORY BODIES")
