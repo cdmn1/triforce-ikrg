@@ -156,8 +156,12 @@ def main():
                     fi=va_to_file(ea)
                     raw=struct.unpack_from(">I",b,fi)[0] if fi is not None and fi+4<=len(b) else None
                     data_refs.append((x,ea,raw,string_map.get(raw,"")))
+        if x.mnemonic in indexed_mnems and len(ops)>=3 and ops[1].type==CS_OP_REG and ops[2].type==CS_OP_REG:
+            base=regs.get(ops[1].reg); index=regs.get(ops[2].reg)
+            if base is not None and 0x8006C000 <= base < 0x8006F000:
+                data_refs.append((x,(base+(index or 0))&0xffffffff,None,"INDEXED base="+hex(base)+" index="+(hex(index) if index is not None else "dynamic")))
         if not ops: continue
-        is_store=x.mnemonic in ("stw","stwu","stb","sth")
+        is_store=x.mnemonic in ("stw","stwu","stb","sth","stwx","stwux","stbx","sthx")
         dest=ops[0].reg if ops[0].type==CS_OP_REG and not is_store else None
         if dest is None: continue
         val=None
