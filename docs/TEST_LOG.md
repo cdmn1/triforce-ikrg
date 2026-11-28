@@ -412,3 +412,11 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - 0x8005601C prepares transfer metadata and calls this helper; timeout handling is scheduled through the timer queue.
 - This confirms the DI queue's actual hardware DMA start sequence. The remaining metadata check is the exact apploader header at GCM offset 0x2440.
 - Evidence: run #133 artifact 15284147218.
+
+
+## 2026-11-28 — SegaBoot secondary apploader header decoded
+
+- Header date at GCM offset 0x2440: 2003/09/04.
+- Header +0x10: 0x812002A4 (unresolved); +0x14: body-relative offset 0x1880; +0x18: body length 0x11568; +0x1C: zero.
+- The loader reads the body from GCM offset 0x42E0, aligned length 0x11580, into 0x81300000 and branches there.
+- A follow-up CI pass disassembles this secondary loader body at its runtime address; only metadata/disassembly is uploaded.
