@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Trace SegaBoot PPC code/data references without exporting firmware bytes."""
+import argparse, hashlib, re, struct
+from pathlib import Path
+from capstone import Cs, CS_ARCH_PPC, CS_MODE_32, CS_MODE_BIG_ENDIAN
+from capstone.ppc import PPC_OP_IMM, PPC_OP_MEM, PPC_REG_R2, PPC_REG_R13
+
+TERMS = re.compile(rb"(system menu|game test|enter game|test menu|virtua striker|sega.?boot|select game|exit|service|jvs|dimm|media board|firmware|network)", re.I)
+
+def main():
+    ap=argparse.ArgumentParser()
+    ap.add_argument("image", type=Path)
+    ap.add_argument("--output", type=Path, required=True)
+    a=ap.parse_args()
+    b=a.image.read_bytes()
+    if len(b)<0x440 or struct.unpack_from(">I",b,0x1c)[0]!=0xC2339F3D:
+        raise SystemExit("Not a valid GC/Triforce image")
+    dol=struct.unpack_from(">I",b,0x420)[0]
+    dh=b[dol:dol+0x100]
+    offs=struct.unpack_from(">18I",dh,0); addrs=struct.unpack_from(">18I",dh,0x48); sizes=struct.unpack_from(">18I",dh,0x90)
+    entry=struct.unpack_from(">I",dh,0xe0)[0]
+    sections=[(i,o,v,n) for i,(o,v,n) in enumerate(zip(offs,addrs,sizes)) if n and dol+o+n<=len(b)]
+    lines=["SEGABOOT PPC CODE/DATA XREF TRACE","Firmware bytes are never included.",
+           f"SHA256: {hashlib.sha256(b).hexdigest()}",f"DOL OFFSET: 0x{dol:X}",f"ENTRY: 0x{entry:08X}"]
+    for i,o,v,n in sections: lines.append(f"SECTION {i}: file+0x{o:X} VA=0x{v:08X} size=0x{n:X}")
+    strings=[]
+    for i,o,v,n in sections:
+        part=b[dol+o:dol+o+n]
+        for m in re.finditer(rb"[ -~]{4,}\x00",part):
+            s=m.group()[:-1]
+            if TERMS.search(s):
+                strings.append((v+m.start(),s.decode("ascii","replace")))
+    lines.append(f"\nKEY STRINGS IN LOADED SECTIONS: {len(strings)}")
+    for va,s in strings: lines.append(f"0x{va:08X}: {s}")
+    string_map={va:s for va,s in strings}
+    slots=[]
+    for i,o,v,n in sections:
+        part=b[dol+o:dol+o+n]
+        for pos in range(0,len(part)-3,4):
+            value=struct.unpack_from(">I",part,pos)[0]
+            if value in string_map:
+                slots.append((v+pos,value,i))
+    lines.append(f"\nALIGNED DATA POINTERS TO KEY STRINGS: {len(slots)}")
+    for slot,target,sec in slots:
+        lines.append(f"SLOT 0x{slot:08X} (section {sec}) -> 0x{target:08X}: {string_map[target]}")
+    md=Cs(CS_ARCH_PPC,CS_MODE_32|CS_MODE_BIG_ENDIAN); md.detail=True; md.skipdata=True
+    ins=[]
+    for i,o,v,n in sections[:7]:
+        code=b[dol+o:dol+o+n]
+        for x in md.disasm(code,v):
+            if x.mnemonic!=".byte": ins.append(x)
+    ins.sort(key=lambda x:x.address)
+    byaddr={x.address:x for x in ins}
+    lines.append(f"\nDECODED VALID PPC INSTRUCTIONS (skip-data enabled): {len(ins):,}")
+    # Report all register-relative TOC/SDA accesses and all r2/r13 writes.
+    baseops=[]
+    for x in ins:
+        for op in x.operands:
+            if op.type==PPC_OP_MEM and op.mem.base in (PPC_REG_R2,PPC_REG_R13):
+                baseops.append(x); break
+            if op.type==PPC_OP_REG and op.reg in (PPC_REG_R2,PPC_REG_R13) and x.mnemonic in ("lis","addis","addi","ori","or","mr"):
+                baseops.append(x); break
+    lines.append(f"R2/R13 GLOBAL-BASE INSTRUCTIONS: {len(baseops)}")
+    for x in baseops:
+        lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str}")
+    # Find direct address constructions to any loaded string pointer slot or string.
+    targets=set(string_map)|{x[0] for x in slots}
+    refs=[]
+    for idx,x in enumerate(ins):
+        if x.mnemonic not in ("lis","addis") or len(x.operands)<2 or x.operands[-1].type!=PPC_OP_IMM: continue
+        reg=x.operands[0].reg; hi=x.operands[-1].imm&0xffff
+        for y in ins[idx+1:idx+13]:
+            op=y.operands
+            if len(op)<3 or op[0].reg!=reg or op[1].reg!=reg or op[-1].type!=PPC_OP_IMM: continue
+            if y.mnemonic=="addi": value=((hi<<16)+op[-1].imm)&0xffffffff
+            elif y.mnemonic=="ori": value=(hi<<16)|(op[-1].imm&0xffff)
+            else: continue
+            if value in targets: refs.append((value,x,y))
+            break
+    lines.append(f"\nDIRECT ADDRESS CONSTRUCTIONS TO STRINGS/POINTER SLOTS: {len(refs)}")
+    for value,x,y in refs:
+        label=string_map.get(value,"pointer slot")
+        lines.append(f"0x{x.address:08X}/0x{y.address:08X} -> 0x{value:08X} {label}")
+    # Pointer table cross-references via TOC-relative loads: enumerate load offsets
+    # and correlate against r2 candidates discovered in r2 initialization.
+    r2vals=set()
+    for idx,x in enumerate(ins):
+        if x.mnemonic in ("lis","addis") and len(x.operands)>=2 and x.operands[0].reg==PPC_REG_R2 and x.operands[-1].type==PPC_OP_IMM:
+            hi=x.operands[-1].imm&0xffff
+            for y in ins[idx+1:idx+10]:
+                if len(y.operands)>=3 and y.operands[0].reg==PPC_REG_R2 and y.operands[1].reg==PPC_REG_R2 and y.operands[-1].type==PPC_OP_IMM:
+                    if y.mnemonic=="addi": r2vals.add(((hi<<16)+y.operands[-1].imm)&0xffffffff)
+                    elif y.mnemonic=="ori": r2vals.add((hi<<16)|(y.operands[-1].imm&0xffff))
+                    break
+    lines.append("\nR2 ADDRESS CANDIDATES: "+(", ".join(f"0x{x:08X}" for x in sorted(r2vals)) or "(none constructed in linear code)"))
+    slot_by_va={slot:target for slot,target,_ in slots}
+    toc_hits=[]
+    for x in ins:
+        for op in x.operands:
+            if op.type==PPC_OP_MEM and op.mem.base==PPC_REG_R2:
+                for base in r2vals:
+                    addr=(base+op.mem.disp)&0xffffffff
+                    if addr in slot_by_va: toc_hits.append((x,addr,slot_by_va[addr]))
+    lines.append(f"\nTOC LOADS THAT RESOLVE TO STRING POINTERS: {len(toc_hits)}")
+    for x,slot,target in toc_hits:
+        lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str} -> slot 0x{slot:08X} -> 0x{target:08X} {string_map[target]}")
+    # Compact function windows around direct refs, global-base loads and calls.
+    centers={x.address for _,x,y in refs}|{x.address for x,_,_ in toc_hits}
+    if not centers:
+        centers={x.address for x in baseops if x.mnemonic in ("lwz","lwzu","lis","addis") and any(o.type==PPC_OP_MEM and o.mem.base in (PPC_REG_R2,PPC_REG_R13) for o in x.operands)}
+    ordered=[x.address for x in ins]
+    lines.append(f"\nINSTRUCTION WINDOWS AROUND REFERENCE/GLOBAL ACCESS SITES: {len(centers)}")
+    emitted=set()
+    for center in sorted(centers):
+        ix=ordered.index(center)
+        lines.append(f"-- WINDOW @ 0x{center:08X} --")
+        for x in ins[max(0,ix-12):min(len(ins),ix+20)]:
+            if x.address not in emitted:
+                emitted.add(x.address); lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str}")
+    # All direct calls and their destination addresses, useful for reconstructing menu dispatch.
+    calls=[x for x in ins if x.mnemonic in ("bl","bla") and x.operands and x.operands[0].type==PPC_OP_IMM]
+    lines.append(f"\nDIRECT BL CALLS: {len(calls)}")
+    for x in calls: lines.append(f"0x{x.address:08X} -> 0x{x.operands[0].imm&0xffffffff:08X}")
+    a.output.parent.mkdir(parents=True,exist_ok=True)
+    a.output.write_text("\n".join(lines)+"\n",encoding="utf-8")
+    print(f"Wrote {a.output}: {len(lines):,} lines; {len(ins):,} PPC instructions; {len(slots)} string pointers; {len(toc_hits)} TOC hits")
+
+if __name__=="__main__": main()
