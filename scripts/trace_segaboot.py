@@ -47,6 +47,7 @@ def main():
     code_sections=[(i,o,v,n) for i,o,v,n in sections if v < 0x8006BC80]
     data_sections=[(i,o,v,n) for i,o,v,n in sections if v >= 0x8006BC80]
     code_ranges=[(v,v+n) for i,o,v,n in code_sections]
+    data_ranges=[(v,v+n) for i,o,v,n in data_sections]
     code_ptrs=[]
     for i,o,v,n in data_sections:
         part=b[dol+o:dol+o+n]
@@ -102,6 +103,22 @@ def main():
             else: continue
             if value in targets: refs.append((value,x,y))
             break
+    range_refs=[]
+    for idx,x in enumerate(ins):
+        if x.mnemonic not in ("lis","addis") or len(x.operands)<2 or x.operands[-1].type!=PPC_OP_IMM: continue
+        reg=x.operands[0].reg; hi=x.operands[-1].imm&0xffff
+        for y in ins[idx+1:idx+13]:
+            op=y.operands
+            if len(op)<3 or op[0].reg!=reg or op[1].reg!=reg or op[-1].type!=PPC_OP_IMM: continue
+            if y.mnemonic=="addi": value=((hi<<16)+op[-1].imm)&0xffffffff
+            elif y.mnemonic=="ori": value=(hi<<16)|(op[-1].imm&0xffff)
+            else: continue
+            if any(lo <= value < hi for lo,hi in data_ranges):
+                range_refs.append((value,x,y))
+            break
+    lines.append(f"\\nDIRECT ADDRESS CONSTRUCTIONS INTO DATA SECTIONS: {len(range_refs)}")
+    for value,x,y in range_refs[:3000]:
+        lines.append(f"0x{x.address:08X}/0x{y.address:08X} -> 0x{value:08X}")
     lines.append(f"\nDIRECT ADDRESS CONSTRUCTIONS TO STRINGS/POINTER SLOTS: {len(refs)}")
     for value,x,y in refs:
         label=string_map.get(value,"pointer slot")
@@ -140,7 +157,6 @@ def main():
                 candidate_base=(slot-x.operands[2].imm)&0xffffffff
                 if candidate_base in bases:
                     addi_hits.append((x,slot,target,reg))
-    data_ranges=[(v,v+n) for i,o,v,n in data_sections]
     toc_data=[]
     for x in ins:
         for op in x.operands:
@@ -160,7 +176,7 @@ def main():
     for x,slot,target,reg in addi_hits:
         lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str} [base r{reg}] -> slot 0x{slot:08X} -> 0x{target:08X} {string_map[target]}")
     # Compact function windows around direct refs, global-base loads and calls.
-    centers={x.address for _,x,y in refs}|{x.address for x,_,_,_ in toc_hits}|{x.address for x,_,_,_ in addi_hits}
+    centers={x.address for _,x,y in refs}|{x.address for x,_,_,_ in toc_hits}|{x.address for x,_,_,_ in addi_hits}|{x.address for x,_,_ in toc_data}|{x.address for _,x,y in range_refs}
     if not centers:
         centers={x.address for x in baseops if x.mnemonic in ("lwz","lwzu","lis","addis") and any(o.type==PPC_OP_MEM and o.mem.base in (PPC_REG_R2,PPC_REG_R13) for o in x.operands)}
     ordered=[x.address for x in ins]
