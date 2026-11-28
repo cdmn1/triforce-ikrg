@@ -120,3 +120,15 @@ This is deliberately not a real-hardware test. It does not issue media-board Wri
 
 
 **User-confirmed emulator result (2026-11-28):** The user has already tested the original Virtua Striker 2002 reference in Dolphin 2609b / Triforce Baseboard mode and confirmed that pressing JVS TEST during gameplay leads to the **Triforce SYSTEM MENU**. This is not pending validation. The combined evidence is therefore: `gameplay → JVS TEST → pending-test flag → 256-byte saved-region marker at 0x811FFF00 → reset hand-off → Triforce SYSTEM MENU`. The game's separate Test Menu is entered from the System Menu's ENTER GAME TEST item; do not conflate the two menus. The next investigation is the SegaBoot/System Menu selection path and how it launches the game's Test Menu.
+
+
+## Dolphin Triforce firmware hand-off implementation cross-check (2026-11-28)
+
+Inspection of Dolphin source at commit `44a1e006d172b426c489581ee1c362b82438438d` (`Source/Core/Core/HW/DVD/AMMediaboard.cpp`, `Source/Core/Core/HW/Triforce/IOPorts.cpp`) clarifies the emulator-side mechanism:
+
+- During AM-Mediaboard initialization, Dolphin loads `segaboot.gcm` into a 2 MiB firmware buffer and sets `s_test_menu=true`; `GetTestMenu()` exposes that availability state.
+- Dolphin's Triforce input adapter only maps the emulated controller TEST button into JVS system input bit `0x80` when `GetTestMenu()` is true. Without SegaBoot, it warns that test-menu access is disabled because attempting it would crash.
+- In `AMMediaboard::ExecuteCommand`, a DI read-like command at byte offset `0x2440` checks whether `0x811FFF00 == 1` and whether the SegaBoot signature is absent at `0x8006BF70`; if so it enables `s_firmware_map`.
+- Subsequent DI Read commands copy data from the loaded `s_firmware` buffer rather than the game DIMM image while that map is active. An Inquiry command clears the firmware-map flag. `FirmwareMap(bool)` itself only changes this source-selection flag.
+
+This explains why the v08 probe could read the SegaBoot GCM header after triggering the offset-`0x2440` path, and why that probe alone did not prove the CPU booted the firmware. The user's already-confirmed Dolphin observation (TEST during gameplay reaches the Triforce SYSTEM MENU) supplies the end-to-end visible boot result. The remaining reverse-engineering target is the **System Menu's ENTER GAME TEST selection and the game's startup state that selects its Test Menu loop**, not the TEST-to-System-Menu path.
