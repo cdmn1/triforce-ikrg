@@ -420,3 +420,13 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - Header +0x10: 0x812002A4 (unresolved); +0x14: body-relative offset 0x1880; +0x18: body length 0x11568; +0x1C: zero.
 - The loader reads the body from GCM offset 0x3CE0, aligned length 0x11580, into 0x81300000 and branches there.
 - A follow-up CI pass disassembles this secondary loader body at its runtime address; only metadata/disassembly is uploaded.
+
+
+## 2026-11-28 — Secondary loader Inquiry clears firmware mapping
+
+- Secondary loader startup calls 0x8130084C before its game-apploader state machine.
+- 0x8130084C posts event 0x65; dispatcher 0x8130089C routes it to 0x81300F18, which builds GC-AM Inquiry command type 0x12 through 0x813012C8.
+- Dolphin AMMediaboard handles Inquiry 0x12 by clearing the firmware-map flag. The subsequent DI read at 0x2440 therefore comes from the game DIMM, not SegaBoot firmware.
+- The raw DI register write 0x2A at 0x8130904C is a separate operation and must not be confused with GC-AM Inquiry 0x12.
+- This explains the v08 source-switch probe and the transition from SegaBoot loader reads to game apploader reads.
+- Evidence: run #136 artifact 15283264737; Dolphin commit 44a1e006d172b426c489581ee1c362b82438438d.
