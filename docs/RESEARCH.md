@@ -201,7 +201,7 @@ The menu selection path is now traced through three class layers. This is static
    - It moves the parent to terminal state 2 and sets its completion flag.
    - The status method then returns completion and writes action 3 for 0xC00A (ENTER GAME TEST), or action 0 for 0x800A (EXIT).
 
-3. **Outer menu-state manager (method 0x8000C050; class identity pending).**
+3. **CApp outer menu-state manager (method 0x8000C050).**
    - It calls the CTest parent update and status methods.
    - When the returned action is 3, it destroys the active menu child, sets the outer state flag at offset 0x2C4 to 1, and returns -1 to its caller. The EXIT action 0 follows a different path and creates the normal/previous menu object.
    - Thus the special ENTER GAME TEST choice is no longer an opaque menu event: its code path is proven through CTestMain -> CTest -> CLogo, ending in the outer state flag 0x2C4.
@@ -212,4 +212,4 @@ The menu selection path is now traced through three class layers. This is static
 
 ### Class attribution correction
 
-The outer method at 0x8000C050 and its related methods at 0x8000C2B0/0x8000C354 belong to the class whose vtable begins at 0x8006EC38. They are **not** the CLogo class. The CLogo class record is at 0x800D1A78 and points to a separate vtable at 0x8006ED88. The CTestMain -> CTest -> outer-manager action translation above remains valid; only the outer manager's class name was misattributed. The class-name record near 0x800D1A58/0x800D1A60 is being decoded in the next pass.
+The outer method at 0x8000C050 and its related methods at 0x8000C2B0/0x8000C354 belong to **CApp**: its class record at 0x800D1A58 identifies CApp (name at 0x800D23F8), base class CBoot (name at 0x800D23F0), and vtable 0x8006EC38. CLogo is a separate class with record at 0x800D1A78 and vtable 0x8006ED88. The CTestMain -> CTest -> CApp action translation remains valid; only the outer class attribution was corrected.
