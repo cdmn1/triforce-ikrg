@@ -31,17 +31,26 @@ jobs:
           "$RUNNER_TEMP/analysis-venv/bin/pip" install capstone
           echo "$RUNNER_TEMP/analysis-venv/bin" >> "$GITHUB_PATH"
 
-      - name: Download reference archive from Dropbox
+      - name: Download reference archive from private GitHub Release
         env:
-          DROPBOX_URL: "https://www.dropbox.com/scl/fi/5mg9tk51s3k6jp2u82wzf/tf-virtuastriker2002_SBEY.7z?rlkey=k6r21a1n3uu52jk0baokoghhq&dl=1"
+          ASSETS_TOKEN: ${{ secrets.TRIFORCE_ASSETS_TOKEN }}
+          ASSET_URL: "https://github.com/cdmn1/triforce-reference-assets/releases/download/reference-v1/tf-virtuastriker2002_SBEY.7z"
+          EXPECTED_SHA256: "582897e7acf80fe1e62175475da40b73d7f269a370c9e4ad18a71e3f130205d1"
         run: |
           set -euo pipefail
+          if [ -z "${ASSETS_TOKEN:-}" ]; then
+            echo "::error::Missing TRIFORCE_ASSETS_TOKEN repository secret. Add a fine-grained token with Contents: read access to cdmn1/triforce-reference-assets."
+            exit 1
+          fi
           mkdir -p "$RUNNER_TEMP/triforce-reference"
           curl --fail --location --retry 3 --retry-delay 2 \
-            "$DROPBOX_URL" \
+            --header "Authorization: Bearer $ASSETS_TOKEN" \
+            --header "Accept: application/octet-stream" \
+            "$ASSET_URL" \
             --output "$RUNNER_TEMP/triforce-reference/reference.7z"
           test -s "$RUNNER_TEMP/triforce-reference/reference.7z"
-          echo "Downloaded archive size: $(stat -c '%s' "$RUNNER_TEMP/triforce-reference/reference.7z") bytes"
+          echo "$EXPECTED_SHA256  $RUNNER_TEMP/triforce-reference/reference.7z" | sha256sum --check
+          echo "Downloaded and verified reference archive: $(stat -c '%s' "$RUNNER_TEMP/triforce-reference/reference.7z") bytes"
           7z t "$RUNNER_TEMP/triforce-reference/reference.7z"
 
       - name: Extract reference image in temporary runner storage
