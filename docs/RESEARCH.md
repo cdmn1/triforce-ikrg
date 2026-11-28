@@ -436,3 +436,20 @@ The 0x20-byte header at GCM offset 0x2440 has now been extracted as metadata fro
 - The loader therefore reads from GCM offset `0x2440 + 0x20 + 0x1880 = 0x3CE0`, length `0x11568` (32-byte aligned DMA length `0x11580`), into `0x81300000`, then branches there.
 
 This confirms that the DI read at `0x2440` is a custom dated SegaBoot loader header, not just an opaque standard apploader pointer. The code at `0x81300000` is a 0x11568-byte secondary loader body embedded at file offset 0x3CE0. The next CI pass now disassembles that body as PPC code at its runtime address and uploads only the disassembly/metadata, never the firmware bytes.
+
+
+## Secondary loader clears Dolphin firmware mapping before game DIMM reads (2026-11-28)
+
+The secondary loader disassembly resolves the two-stage DI source switch:
+
+- Its entry stub runs `0x81300340`, which performs initialization through `0x8130084C` before entering the game-apploader state machine at `0x81300604`.
+- `0x8130084C` posts event `0x65` first. The event dispatcher at `0x8130089C` routes event `0x65` to `0x81300F18`.
+- `0x81300F18` calls `0x813012C8` with command type `0x12`. That helper constructs the GC-AM DI Inquiry command and writes the encoded command words to the DI command buffer registers.
+- Dolphin's `AMMediaboard::ExecuteCommand` handles `AMMBDICommand::Inquiry` (`0x12`) by clearing `s_firmware_map`. Therefore this Inquiry is the deliberate boundary between SegaBoot-firmware reads and subsequent game-DIMM reads.
+- Only after this initialization does state machine `0x81300604` read the selected game's apploader header at DI offset `0x2440`, then its body at `0x2460` into `0x81200000`.
+
+Important distinction: `0x8130904C` also writes raw DI command value `0x2A`, but that is a separate low-level drive/baseboard operation. The GC-AM Inquiry that clears Dolphin's firmware-map flag is the `0x12` request built by `0x81300F18`/`0x813012C8`, not the `0x2A` write.
+
+This explains the v08 observation precisely: reading SegaBoot at `0x2440` activates firmware mapping; the secondary loader then sends Inquiry `0x12`, which clears that mapping; the following read at `0x2440` comes from the selected game DIMM image.
+
+Evidence: secondary loader disassembly artifact from run #136, https://github.com/cdmn1/triforce-ikrg/actions/runs/46197545812; Dolphin source `Source/Core/Core/HW/DVD/AMMediaboard.cpp` at commit `44a1e006d172b426c489581ee1c362b82438438d`.
