@@ -93,6 +93,7 @@ jobs:
           cp "$RUNNER_TEMP/triforce-reference/powerpc-analysis.txt" dist/
           cp "$RUNNER_TEMP/triforce-reference/segaboot-analysis.txt" dist/
           cp "$RUNNER_TEMP/triforce-reference/segaboot-ppc-xrefs.txt" dist/
+          cp "$RUNNER_TEMP/triforce-reference/segaboot-apploader-disasm.txt" dist/
           sha256sum dist/*.txt > dist/SHA256SUMS.txt
 
       - name: Upload metadata reports only
