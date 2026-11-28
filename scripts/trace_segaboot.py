@@ -195,7 +195,7 @@ def main():
     ordered=[x.address for x in ins]
     priority_centers={x.address for value,x,y in range_refs if 0x8006C000 <= value < 0x8006D000}
     priority_centers|={x.address for x,ea,reg in toc_data if 0x8006C000 <= ea < 0x8006D000 or 0x800D1A40 <= ea < 0x800D1C00 or 0x8008F000 <= ea < 0x80090000}
-    priority_centers|={target for slot,target,sec in code_ptrs if 0x8006EB28 <= slot <= 0x8006EB64 or 0x8006EE80 <= slot <= 0x8006EEF0}
+    priority_centers|={target for slot,target,sec in code_ptrs if 0x8006EB28 <= slot <= 0x8006EB64 or 0x8006EE00 <= slot <= 0x8006EE60 or 0x8006EE80 <= slot <= 0x8006EEF0}
     window_order=sorted(priority_centers)+sorted(centers-priority_centers)
     lines.append(f"\nINSTRUCTION WINDOWS AROUND REFERENCE/GLOBAL ACCESS SITES: {len(centers)} (priority menu refs: {len(priority_centers)})")
     emitted=set()
@@ -216,6 +216,18 @@ def main():
             if ins[end].mnemonic=="blr" and end>ix: break
             end+=1
         lines.append(f"-- CONSTRUCTION/FAÇTORY 0x{target:08X} --")
+        for y in ins[ix:end+1]:
+            lines.append(f"0x{y.address:08X}: {y.mnemonic} {y.op_str}")
+    # Dump full bodies of methods referenced by the outer CTest class vtable.
+    ctest_targets=sorted({target for slot,target,sec in code_ptrs if 0x8006EE00 <= slot <= 0x8006EE60})
+    lines.append(f"\\nCTest VTABLE METHOD BODIES ({len(ctest_targets)} targets)")
+    for target in ctest_targets:
+        if target not in addr_index: continue
+        ix=addr_index[target]; end=ix
+        while end < len(ins)-1 and end-ix < 500:
+            if ins[end].mnemonic=="blr" and end>ix: break
+            end+=1
+        lines.append(f"-- CTest METHOD 0x{target:08X} --")
         for y in ins[ix:end+1]:
             lines.append(f"0x{y.address:08X}: {y.mnemonic} {y.op_str}")
     # Dump full bodies of methods referenced by the CTestMain vtable.
