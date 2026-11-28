@@ -195,7 +195,7 @@ def main():
     ordered=[x.address for x in ins]
     priority_centers={x.address for value,x,y in range_refs if 0x8006C000 <= value < 0x8006D000}
     priority_centers|={x.address for x,ea,reg in toc_data if 0x8006C000 <= ea < 0x8006D000 or 0x800D1A40 <= ea < 0x800D1C00 or 0x8008F000 <= ea < 0x80090000}
-    priority_centers|={target for slot,target,sec in code_ptrs if 0x8006EB28 <= slot <= 0x8006EB64 or 0x8006EC4C <= slot <= 0x8006EC70 or 0x8006EE00 <= slot <= 0x8006EE60 or 0x8006EE80 <= slot <= 0x8006EEF0}
+    priority_centers|={target for slot,target,sec in code_ptrs if 0x8006EB28 <= slot <= 0x8006EB64 or 0x8006EC4C <= slot <= 0x8006EC70 or 0x8006EDF8 <= slot <= 0x8006EE60 or 0x8006EE80 <= slot <= 0x8006EEF0}
     window_order=sorted(priority_centers)+sorted(centers-priority_centers)
     lines.append(f"\nINSTRUCTION WINDOWS AROUND REFERENCE/GLOBAL ACCESS SITES: {len(centers)} (priority menu refs: {len(priority_centers)})")
     emitted=set()
@@ -207,7 +207,7 @@ def main():
                 emitted.add(x.address); lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str}")
     # Dump the CTest/CTestMain construction chain and related factory routines.
     addr_index={x.address:i for i,x in enumerate(ins)}
-    extra_targets=(0x8000EE7C,0x8000F490,0x8006A43C,0x8004F924)
+    extra_targets=(0x8000EE7C,0x8000F490,0x8000E934,0x8000EDE8,0x8006A43C,0x8004F924)
     lines.append(f"\\nCTest MENU CONSTRUCTION/FAÇTORY BODIES")
     for target in extra_targets:
         if target not in addr_index: continue
