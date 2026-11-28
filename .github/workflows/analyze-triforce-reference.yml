@@ -33,7 +33,7 @@ jobs:
 
       - name: Download reference archive from Dropbox
         env:
-          DROPBOX_URL: "https://www.dropbox.com/scl/fi/5mg9tk51s3k6jp2u82wzf/tf-virtuastriker2002_SBEY.7z?rlkey=k6r21a1n3uu52jk0baokoghhq&st=n8c3n3bq&dl=1"
+          DROPBOX_URL: "https://www.dropbox.com/scl/fi/5mg9tk51s3k6jp2u82wzf/tf-virtuastriker2002_SBEY.7z?rlkey=k6r21a1n3uu52jk0baokoghhq&dl=1"
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/triforce-reference"
