@@ -193,3 +193,12 @@ Record exact artifact version, toolchain/container tag, emulator version or hard
 - Evidence: analysis workflow run #69, [GitHub Actions](https://github.com/cdmn1/triforce-ikrg/actions/runs/46178177787), metadata artifact ID `15276811298`.
 - Manual cross-check: Virtua Striker 2002 service manual, section 6-1 SYSTEM TEST MODE and section 6-2 GAME TEST MODE: https://arcarc.xmission.com/PDF_Arcade_Manuals_and_Schematics/Virtua%20Striker%202002.pdf
 - Next: user test of the original reference in Dolphin 2609b: press JVS TEST during gameplay and report which menu appears after reset. Real Triforce remains untested.
+
+
+## 2026-11-28 — TEST-to-Triforce SYSTEM MENU: USER-CONFIRMED PASS
+
+- The user confirms this was already tested in Dolphin 2609b with Triforce Baseboard enabled: pressing JVS TEST during gameplay in the original Virtua Striker 2002 reference leads to the **Triforce SYSTEM MENU**.
+- This closes the user-visible destination question. Do not ask the user to repeat this test.
+- Combined with static analysis: JVS TEST bit `0x80` → internal TEST bit `0x4000` → pending-test flag `-0x1338(r13)` → gameplay handler `0x80054620` → 256-byte saved-region marker → helper `0x801C6598` → `0x811FFF00` → reset hand-off → Triforce SYSTEM MENU.
+- The System Menu and Virtua Striker 2002 GAME TEST MENU are distinct. The System Menu's ENTER GAME TEST item launches the latter.
+- Next: trace SegaBoot/System Menu selection and launch hand-off, especially the path from ENTER GAME TEST to the game's test mode. Real hardware remains untested.
