@@ -213,3 +213,17 @@ The menu selection path is now traced through three class layers. This is static
 ### Class attribution correction
 
 The outer method at 0x8000C050 and its related methods at 0x8000C2B0/0x8000C354 belong to **CApp**: its class record at 0x800D1A58 identifies CApp (name at 0x800D23F8), base class CBoot (name at 0x800D23F0), and vtable 0x8006EC38. CLogo is a separate class with record at 0x800D1A78 and vtable 0x8006ED88. The CTestMain -> CTest -> CApp action translation remains valid; only the outer class attribution was corrected.
+
+
+## SegaBoot entrypoint and top-level callback loop (2026-11-28)
+
+The corrected entrypoint trace now reaches the firmware's startup path rather than stopping at the menu classes:
+
+- SegaBoot DOL entrypoint is `0x80005418`. It performs low-level setup, resolves boot-mode/exec-parameter state, initializes runtime services, and calls `0x8000B484`.
+- `0x8000B484` constructs the CApp object at callsite `0x8000B674` by calling `0x8000C4C4` with object storage at `r1+0x2F0` and a configuration structure at `r1+0x30`. It then registers/initializes that object through `0x8001C408` and proceeds through additional startup routines.
+- After startup, the entrypoint tail-branches to `0x8003927C`. Because the preceding call to `0x8000B484` leaves LR at `0x80005570`, the callback routine returns to the entrypoint's branch and is re-entered. It is therefore the persistent top-level callback/frame loop, not a one-shot helper.
+- `0x8003927C` services a callback list from `0x800AF898`, invokes pending callbacks held in globals around `0x800C2070`, iterates a second callback table, invokes another pending callback, and calls `0x80055A54` before returning to the loop branch.
+
+This gives us the missing structural bridge between SegaBoot startup and the CApp object whose vtable contains the System Menu state manager (`0x8000C050`, `0x8000C2B0`, `0x8000C354`). It does **not** yet identify the actual game-launch command. The next trace follows CApp construction/registration, the per-frame routine `0x80055A54`, and the callback registration path to determine where the `ENTER GAME TEST` state exits into the media-board/game boot operation.
+
+CI evidence: analysis run #112, [run 46193846414](https://github.com/cdmn1/triforce-ikrg/actions/runs/46193846414), metadata-only artifact `15282796843`. The next pass adds the full `0x80055A54` and `0x8000C4C4` bodies. Firmware and game payloads remain excluded.
