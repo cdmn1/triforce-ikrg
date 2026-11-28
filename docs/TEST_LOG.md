@@ -267,3 +267,13 @@ Record exact artifact version, toolchain/container tag, emulator version or hard
 ### Class attribution correction — 2026-11-28
 
 The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800D1A58 identifies CApp (name 0x800D23F8), base CBoot (name 0x800D23F0), and vtable 0x8006EC38. CLogo is separate, with class record 0x800D1A78 and vtable 0x8006ED88. The traced CTestMain -> CTest -> CApp action translation remains valid.
+
+
+## 2026-11-28 — SegaBoot startup and top-level callback loop traced
+
+- DOL entrypoint `0x80005418` calls startup routine `0x8000B484`; that routine constructs CApp through `0x8000C4C4` at `0x8000B674` and registers/initializes it via `0x8001C408`.
+- Entry then tail-branches to `0x8003927C`. The LR/branch structure returns from that routine to `0x80005570` and re-enters it, making it the persistent top-level callback/frame loop.
+- The loop processes callback tables, pending callback globals, and calls `0x80055A54` each iteration.
+- This links startup to the CApp manager already traced for ENTER GAME TEST selection. It does not yet prove the game-launch operation.
+- CI run #112: [46193846414](https://github.com/cdmn1/triforce-ikrg/actions/runs/46193846414), metadata-only artifact ID `15282796843`.
+- Next: inspect CApp construction/registration and `0x80055A54` to follow the selected action to the media-board game launch path. No user test is required.
