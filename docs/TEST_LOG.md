@@ -273,18 +273,18 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 
 - DOL entrypoint `0x80005418` calls startup routine `0x8000B484`; that routine constructs CApp through `0x8000C4C4` at `0x8000B674` and registers/initializes it via `0x8001C408`.
 - Entry then tail-branches to `0x8003927C`. The LR/branch structure returns from that routine to `0x80005570` and re-enters it, making it the persistent top-level callback/frame loop.
-- The loop processes callback tables, pending callback globals, and calls `0x80055A54` each iteration.
+- The post-app finalization path processes callback tables and ends at `0x80055A54` -> `0x8001C664` (spin/halt); the live menu loop is `0x8001C2E8`.
 - This links startup to the CApp manager already traced for ENTER GAME TEST selection. It does not yet prove the game-launch operation.
 - CI run #112: [46193846414](https://github.com/cdmn1/triforce-ikrg/actions/runs/46193846414), metadata-only artifact ID `15282796843`.
-- Next: inspect CApp construction/registration and `0x80055A54` to follow the selected action to the media-board game launch path. No user test is required.
+- Next: inspect the post-loop hand-off and DI apploader path. No user test is required.
 
 
 ## 2026-11-28 — CApp mode flag and callback helper narrowed
 
-- 0x80055A54 is a wrapper that calls 0x8001C664; the latter is the per-frame callback/scheduler routine called from SegaBoot's persistent top-level loop.
+- Correction: 0x80055A54 calls 0x8001C664, an unconditional spin/halt path after app exit; it is not the frame scheduler.
 - CApp constructor 0x8000C4C4 reads its configuration word and initializes this+0x2C4 to 0 or 1. The ENTER GAME TEST action path also sets this+0x2C4=1 before the CApp child-state transition.
 - CApp construction calls 0x8006BB28, which checks the baseboard subsystem global, initializes its state record, calls 0x8006AED8, waits for status 5, and queries device status. This is startup/baseboard initialization, not yet the actual launch command.
-- Next: trace 0x8001C664, 0x8001C408 and 0x8006A2F0 to find where CApp mode 1 leads to the media-board game launch/restart. No user test is needed.
+- Next: trace the saved-region reset and DI apploader helper chain to the apploader entry/close callbacks. No user test is needed.
 - Evidence: run #114, https://github.com/cdmn1/triforce-ikrg/actions/runs/46194049436, artifact ID 15283095606.
 
 
