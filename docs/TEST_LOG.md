@@ -202,3 +202,12 @@ Record exact artifact version, toolchain/container tag, emulator version or hard
 - Combined with static analysis: JVS TEST bit `0x80` → internal TEST bit `0x4000` → pending-test flag `-0x1338(r13)` → gameplay handler `0x80054620` → 256-byte saved-region marker → helper `0x801C6598` → `0x811FFF00` → reset hand-off → Triforce SYSTEM MENU.
 - The System Menu and Virtua Striker 2002 GAME TEST MENU are distinct. The System Menu's ENTER GAME TEST item launches the latter.
 - Next: trace SegaBoot/System Menu selection and launch hand-off, especially the path from ENTER GAME TEST to the game's test mode. Real hardware remains untested.
+
+
+## 2026-11-28 — Dolphin firmware hand-off source cross-check
+
+- Reviewed Dolphin Triforce implementation at commit `44a1e006d172b426c489581ee1c362b82438438d`.
+- `AMMediaboard::Init` loads `segaboot.gcm` into a 2 MiB firmware buffer and marks test-menu firmware available. `GetTestMenu()` gates the emulator's JVS TEST input mapping.
+- A DI read at byte offset `0x2440`, with saved-region word `0x811FFF00 == 1` and no SegaBoot signature at `0x8006BF70`, enables firmware-map mode. Subsequent reads use the SegaBoot firmware buffer; Inquiry clears the map flag.
+- This confirms the v08 DI source-switch probe and explains the firmware read path. It does not alone prove PPC reset or menu launch; the user's prior Dolphin test confirms the visible Triforce SYSTEM MENU destination.
+- Next focus: System Menu ENTER GAME TEST selection and the VS2002 startup condition that selects the game's Test Menu loop.
