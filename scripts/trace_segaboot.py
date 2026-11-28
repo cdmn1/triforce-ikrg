@@ -72,7 +72,7 @@ def main():
     for slot,target,sec in code_ptrs[:3000]:
         lines.append(f"CODEPTR SLOT 0x{slot:08X} (section {sec}) -> 0x{target:08X}")
     # Compact word map around the System Menu item descriptors and their adjacent tables.
-    for lo,hi in ((0x8006C600,0x8006C780),(0x8006C780,0x8006CA80),(0x8006CA80,0x8006CBA0),(0x8006EB00,0x8006EC20),(0x800D1A40,0x800D1C00)):
+    for lo,hi in ((0x8006C600,0x8006C780),(0x8006C780,0x8006CA80),(0x8006CA80,0x8006CBA0),(0x8006EB00,0x8006EC20),(0x8006EE40,0x8006EF10),(0x800D1A40,0x800D1C00)):
         for i,o,v,n in sections:
             if v <= lo and hi <= v+n:
                 lines.append(f"\\nMENU DATA WORD MAP 0x{lo:08X}-0x{hi:08X}")
@@ -195,7 +195,7 @@ def main():
     ordered=[x.address for x in ins]
     priority_centers={x.address for value,x,y in range_refs if 0x8006C000 <= value < 0x8006D000}
     priority_centers|={x.address for x,ea,reg in toc_data if 0x8006C000 <= ea < 0x8006D000 or 0x800D1A40 <= ea < 0x800D1C00}
-    priority_centers|={target for slot,target,sec in code_ptrs if 0x8006EB28 <= slot <= 0x8006EB64}
+    priority_centers|={target for slot,target,sec in code_ptrs if 0x8006EB28 <= slot <= 0x8006EB64 or 0x8006EE80 <= slot <= 0x8006EEF0}
     window_order=sorted(priority_centers)+sorted(centers-priority_centers)
     lines.append(f"\nINSTRUCTION WINDOWS AROUND REFERENCE/GLOBAL ACCESS SITES: {len(centers)} (priority menu refs: {len(priority_centers)})")
     emitted=set()
