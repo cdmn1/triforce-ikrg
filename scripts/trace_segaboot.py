@@ -206,6 +206,8 @@ def main():
         for x in ins[max(0,ix-12):min(len(ins),ix+20)]:
             if x.address not in emitted:
                 emitted.add(x.address); lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str}")
+    # Build the address index before any targeted function dumps.
+    addr_index={x.address:i for i,x in enumerate(ins)}
     # Trace the firmware entrypoint and its immediate startup call chain.
     if entry in addr_index:
         ix=addr_index[entry]; end=ix
