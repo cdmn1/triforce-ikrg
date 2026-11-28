@@ -278,3 +278,19 @@ The DOL entrypoint and CApp object lifecycle are now connected:
 - After the run loop returns, 0x8000B484 calls post-loop handlers 0x8000BB50 and 0x8001C358, then performs further cleanup/transition work. Their exact handling of flag 0x2C4 and the media-board/game relaunch are the current target.
 
 This confirms the menu selection is not itself the media-board launch call: it exits the CApp run loop with a mode flag, and the startup routine handles the resulting state after the loop. The next CI trace dumps the post-loop handlers and related cleanup functions.
+
+
+## ENTER GAME TEST → saved-region reset hand-off identified (2026-11-28)
+
+The post-loop trace now reaches the concrete hand-off routine. This is the strongest result so far and links the SegaBoot menu action to the same preserved-memory mechanism used by the game:
+
+1. CTestMain index 9 (ENTER GAME TEST) produces action code 0xC00A. CTest translates that to action 3; CApp method 0x8000C050 responds by setting CApp mode flag this+0x2C4 to 1 and changing the active child/state.
+2. The CApp run loop 0x8001C2E8 exits when the relevant virtual method returns negative. The startup routine then calls 0x8000BB50 with the CApp object, a 0x100-byte buffer at stack+0x30, and a separate output buffer at stack+0x130.
+3. 0x8000BB50 clears the 0x100-byte buffer and writes its first word from CApp field +0x2C4. For ENTER GAME TEST that word is 1; for the normal/exit path it is 0. This is the wake marker being prepared by SegaBoot.
+4. The caller then invokes 0x8001365C with arguments (1, buffer). That routine copies the 0x100-byte buffer to 0x811FFF00 when it is not already in the preserved region, computes the end address 0x81200000, and calls 0x80052C90 with the start/end pair. It then calls 0x80052DEC with (0,0,0).
+
+The 0x80052C90 / 0x80052DEC pair has the same argument shape and ordering as the already-identified game-side OSSetSaveRegion / OSResetSystem sequence (VS2002 calls its wrappers with 0x811FFF00..0x81200000, then OSResetSystem(0,0,0)). The callee bodies are being added to the next trace to confirm their exact wrapper identity, but the caller-side code already proves the preserved 256-byte marker is set immediately before the reset hand-off.
+
+This explains the complete design at a code-flow level: gameplay TEST asks the game to preserve a 256-byte region whose first word is 1 and reset; SegaBoot presents the SYSTEM MENU; choosing ENTER GAME TEST makes SegaBoot prepare that same first-word marker, register the same 0x811FFF00..0x81200000 region, and reset again so the selected game starts in its own GAME TEST mode. This is consistent with the user's already-confirmed Dolphin result. The remaining confirmation is to inspect 0x80052C90 and 0x80052DEC bodies and trace how the booted game is selected/relaunched after the reset.
+
+CI evidence: run #117, https://github.com/cdmn1/triforce-ikrg/actions/runs/46194614151, metadata-only artifact 15282997627. No firmware or game payload was uploaded.
