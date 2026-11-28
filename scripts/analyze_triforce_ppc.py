@@ -1019,7 +1019,7 @@ def main():
     # the JVS 0x20 SwitchInput request, not guesses based on immediate masks.
     lines.append("")
     lines.append("JVS COMMAND-TABLE CONSUMER ROUTINES:")
-    jvs_consumer_targets = (0x800E8B3C, 0x800EA1E8, 0x800F8E10,
+    jvs_consumer_targets = (0x80054620, 0x800E8B3C, 0x800EA1E8, 0x800F8E10,
                             0x801AA124, 0x801AAF6C, 0x801AC530,
                             0x8005471C, 0x80233A5C, 0x80233BE4,
                             0x801BFB44, 0x80054C70, 0x800556E4,
