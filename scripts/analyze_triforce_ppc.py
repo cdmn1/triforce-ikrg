@@ -1020,7 +1020,9 @@ def main():
     lines.append("")
     lines.append("JVS COMMAND-TABLE CONSUMER ROUTINES:")
     jvs_consumer_targets = (0x800E8B3C, 0x800EA1E8, 0x800F8E10,
-                            0x801AA124, 0x801AAF6C, 0x801AC530)
+                            0x801AA124, 0x801AAF6C, 0x801AC530,
+                            0x8005471C, 0x80233A5C, 0x80233BE4,
+                            0x801BFB44)
     for target in jvs_consumer_targets:
         if target not in instruction_by_address:
             lines.append(f"-- target 0x{target:08X}: not decoded --")
@@ -1092,8 +1094,9 @@ def main():
 
     lines.append("")
     lines.append("JVS / CABINET INPUT HANDLER CALL-SITE CONTEXTS:")
-    handler_targets = (0x801BADA8,)
-    handler_callers = (0x8003E5A4, 0x80057064, 0x8005A9B0, 0x800F8BC8)
+    handler_targets = (0x801BADA8, 0x801BFB44, 0x8005471C, 0x80233A5C, 0x80233BE4)
+    handler_callers = (0x8003E5A4, 0x80057064, 0x8005A9B0, 0x800F8BC8,
+                       0x80054CA0, 0x8005571C)
     for target in handler_targets:
         lines.append(f"-- direct callers of 0x{target:08X} --")
         sites = [addr for addr, op in calls
@@ -1114,6 +1117,21 @@ def main():
         for address in ordered[max(0, at - 28):min(len(ordered), at + 29)]:
             insn = instruction_by_address[address]
             lines.append(f"0x{insn.address:08X}: {insn.mnemonic} {insn.op_str}")
+
+    lines.append("")
+    lines.append("INDIRECT FUNCTION-POINTER REFERENCES:")
+    pointer_targets = (0x801BFB44, 0x801BADA8, 0x8005471C, 0x80233A5C, 0x80233BE4)
+    for target in pointer_targets:
+        refs = []
+        for file_offset, address, length in sections:
+            with args.image.open("rb") as f:
+                f.seek(dol_offset + file_offset)
+                blob = f.read(length)
+            for off in range(0, len(blob) - 3, 4):
+                if struct.unpack_from(">I", blob, off)[0] == target:
+                    refs.append((file_offset + off, address + off))
+        lines.append(f"-- pointer 0x{target:08X}: " +
+                     (", ".join(f"file+0x{fo:X}/0x{va:08X}" for fo, va in refs[:40]) or "(no aligned data references)") + " --")
 
     lines.append(f"SELECTED DOL STRINGS: {len(strings)}")
     for offset, value in strings[:100]:
