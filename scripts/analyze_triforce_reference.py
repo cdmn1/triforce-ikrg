@@ -195,3 +195,6 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+# Trigger the manual reference-analysis workflow after the private asset token was configured.
