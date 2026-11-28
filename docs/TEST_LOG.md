@@ -257,8 +257,8 @@ Record exact artifact version, toolchain/container tag, emulator version or hard
 - CTestMain result method 0x8000F050 stores the selected index in 0x8008FD60 + (menu_index * 4). Special indices produce 0xC00A (index 9) and 0x800A (index 10).
 - CTest parent method 0x8000E934 reads those codes, detects the 0xC000 action bits, and uses bit 0x4000 to distinguish index 9 from index 10. It transitions to terminal state 2 and sets its action flag.
 - CTest status method 0x8000E890 reports action 3 for 0xC00A (ENTER GAME TEST) and action 0 for 0x800A (EXIT).
-- Outer manager method 0x8000C050 receives action 3, clears the active menu child, sets outer flag 0x2C4=1, and returns -1. EXIT follows the normal/previous-menu path.
-- This closes the special menu selection dispatch through CTestMain -> CTest -> CLogo. The remaining unresolved part is the outer main-loop handling of flag 0x2C4 and the exact media-board/restart call that relaunches the loaded game. Outer manager method 0x8000C2B0 calls helper 0x8006BB08; include this helper in the next focused trace.
+- CApp method 0x8000C050 receives action 3, clears the active menu child, sets outer flag 0x2C4=1, and returns -1. EXIT follows the normal/previous-menu path.
+- This closes the special menu selection dispatch through CTestMain -> CTest -> CLogo. The remaining unresolved part is the outer main-loop handling of flag 0x2C4 and the exact media-board/restart call that relaunches the loaded game. CApp method 0x8000C2B0 calls helper 0x8006BB08; include this helper in the next focused trace.
 - CI trace: run #105, run ID 46192476861, metadata-only artifact ID 15282526803. No firmware payload included.
 - No user test or screenshot is required; the end-to-end Dolphin menu result is already confirmed.
 
@@ -266,4 +266,4 @@ Record exact artifact version, toolchain/container tag, emulator version or hard
 
 ### Class attribution correction — 2026-11-28
 
-The methods at 0x8000C050/0x8000C2B0 belong to the class vtable at 0x8006EC38, not CLogo. CLogo is a separate class with class record 0x800D1A78 and vtable 0x8006ED88. The traced CTestMain -> CTest -> outer-manager action translation remains valid; only the outer manager's class name was previously mislabeled. The class name at 0x800D23F0/0x800D23F8 is the next metadata target.
+The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800D1A58 identifies CApp (name 0x800D23F8), base CBoot (name 0x800D23F0), and vtable 0x8006EC38. CLogo is separate, with class record 0x800D1A78 and vtable 0x8006ED88. The traced CTestMain -> CTest -> CApp action translation remains valid.
