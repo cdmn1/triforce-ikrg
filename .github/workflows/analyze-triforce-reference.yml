@@ -6,6 +6,7 @@ on:
     paths:
       - "scripts/analyze_triforce_reference.py"
       - "scripts/analyze_triforce_ppc.py"
+      - "scripts/analyze_game_apploader.py"
       - "scripts/analyze_segaboot.py"
       - "scripts/trace_segaboot.py"
       - ".github/workflows/analyze-triforce-reference.yml"
@@ -84,6 +85,8 @@ jobs:
           test -n "$IMAGE"
           python3 scripts/analyze_triforce_ppc.py "$IMAGE" \
             --output "$RUNNER_TEMP/triforce-reference/powerpc-analysis.txt"
+          python3 scripts/analyze_game_apploader.py --image "$IMAGE" \
+            --output "$RUNNER_TEMP/triforce-reference/vs2002-apploader-disasm.txt"
           python3 scripts/analyze_segaboot.py "$RUNNER_TEMP/triforce-reference/segaboot.gcm" \
             --output "$RUNNER_TEMP/triforce-reference/segaboot-analysis.txt"
           python3 scripts/trace_segaboot.py "$RUNNER_TEMP/triforce-reference/segaboot.gcm" \
@@ -91,6 +94,7 @@ jobs:
           mkdir -p dist
           cp "$RUNNER_TEMP/triforce-reference/reference-analysis.txt" dist/
           cp "$RUNNER_TEMP/triforce-reference/powerpc-analysis.txt" dist/
+          cp "$RUNNER_TEMP/triforce-reference/vs2002-apploader-disasm.txt" dist/
           cp "$RUNNER_TEMP/triforce-reference/segaboot-analysis.txt" dist/
           cp "$RUNNER_TEMP/triforce-reference/segaboot-ppc-xrefs.txt" dist/
           cp "$RUNNER_TEMP/triforce-reference/segaboot-apploader-disasm.txt" dist/
