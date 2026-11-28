@@ -1068,20 +1068,50 @@ def main():
             if 0x80423700 <= value < 0x80423900:
                 input_global_refs.append((value, insn.address, nxt.address))
                 break
+    global_ref_groups = {}
     for value, high_addr, low_addr in input_global_refs:
         at = ordered.index(high_addr)
-        starts = [a for a in ordered[max(0, at - 500):at + 1]
-                  if instruction_by_address[a].mnemonic == "stwu"
-                  and instruction_by_address[a].op_str.startswith("r1, -")]
+        starts = [addr for addr in ordered[max(0, at - 500):at + 1]
+                  if instruction_by_address[addr].mnemonic == "stwu"
+                  and instruction_by_address[addr].op_str.startswith("r1, -")]
         start = starts[-1] if starts else ordered[max(0, at - 20)]
-        ends = [a for a in ordered[at:min(len(ordered), at + 1400)]
-                if instruction_by_address[a].mnemonic == "blr"]
+        ends = [addr for addr in ordered[at:min(len(ordered), at + 1400)]
+                if instruction_by_address[addr].mnemonic == "blr"]
         end = ends[0] if ends else ordered[min(len(ordered) - 1, at + 220)]
-        callers = [a for a, op in calls
+        key = (value, start, end)
+        global_ref_groups.setdefault(key, []).append((high_addr, low_addr))
+    for (value, start, end), refs in global_ref_groups.items():
+        callers = [addr for addr, op in calls
                    if op.strip().lower() in (hex(start), f"0x{start:08x}")]
-        lines.append(f"-- global 0x{value:08X} constructed at 0x{high_addr:08X}/0x{low_addr:08X}; routine 0x{start:08X}..0x{end:08X}; callers: " +
+        sites = ", ".join(f"0x{hi:08X}/0x{lo:08X}" for hi, lo in refs[:12])
+        lines.append(f"-- global 0x{value:08X}; routine 0x{start:08X}..0x{end:08X}; refs: {sites}; callers: " +
                      (", ".join(f"0x{x:08X}" for x in callers[:20]) or "(none found)") + " --")
         for address in ordered[ordered.index(start):ordered.index(end) + 1]:
+            insn = instruction_by_address[address]
+            lines.append(f"0x{insn.address:08X}: {insn.mnemonic} {insn.op_str}")
+
+    lines.append("")
+    lines.append("JVS / CABINET INPUT HANDLER CALL-SITE CONTEXTS:")
+    handler_targets = (0x801BADA8,)
+    handler_callers = (0x8003E5A4, 0x80057064, 0x8005A9B0, 0x800F8BC8)
+    for target in handler_targets:
+        lines.append(f"-- direct callers of 0x{target:08X} --")
+        sites = [addr for addr, op in calls
+                 if op.strip().lower() in (hex(target), f"0x{target:08x}")]
+        for site in sites:
+            at = ordered.index(site)
+            lo = max(0, at - 28)
+            hi = min(len(ordered), at + 29)
+            lines.append(f"CALL SITE 0x{site:08X}:")
+            for address in ordered[lo:hi]:
+                insn = instruction_by_address[address]
+                lines.append(f"0x{insn.address:08X}: {insn.mnemonic} {insn.op_str}")
+    for site in handler_callers:
+        if site not in instruction_by_address:
+            continue
+        at = ordered.index(site)
+        lines.append(f"-- caller context at 0x{site:08X} --")
+        for address in ordered[max(0, at - 28):min(len(ordered), at + 29)]:
             insn = instruction_by_address[address]
             lines.append(f"0x{insn.address:08X}: {insn.mnemonic} {insn.op_str}")
 
