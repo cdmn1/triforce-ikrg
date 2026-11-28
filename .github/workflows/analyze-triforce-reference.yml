@@ -34,7 +34,7 @@ jobs:
       - name: Download reference archive from private GitHub Release
         env:
           ASSETS_TOKEN: ${{ secrets.TRIFORCE_ASSETS_TOKEN }}
-          ASSET_URL: "https://github.com/cdmn1/triforce-reference-assets/releases/download/reference-v1/tf-virtuastriker2002_SBEY.7z"
+          ASSET_URL: "https://api.github.com/repos/cdmn1/triforce-reference-assets/releases/assets/805542701"
           EXPECTED_SHA256: "582897e7acf80fe1e62175475da40b73d7f269a370c9e4ad18a71e3f130205d1"
         run: |
           set -euo pipefail
