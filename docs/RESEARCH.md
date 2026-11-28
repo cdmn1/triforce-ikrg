@@ -240,3 +240,16 @@ The next trace clarifies what the two startup helpers actually do and avoids mis
 The current working theory is now bounded by code: ENTER GAME TEST is translated into CApp mode 1; the CApp child/state transition happens inside the persistent callback loop; startup also initializes the baseboard/media subsystem. The missing link is the callback/state handler that consumes mode 1 and issues the actual media-board game-test launch/restart. The next pass traces 0x8001C664, 0x8001C408 and related app registration routines, plus the helper 0x8006A2F0 that was added to the focused trace.
 
 CI evidence for the CApp constructor and frame wrapper: analysis run #114, https://github.com/cdmn1/triforce-ikrg/actions/runs/46194049436, metadata-only artifact 15283095606. No game or firmware payload was uploaded.
+
+
+## CApp mode input traced back to SegaBoot boot configuration (2026-11-28)
+
+The 0x8000B484 startup routine shows where CApp's mode flag originates:
+
+- It prepares a 0x100-byte configuration block at 0x80003100, copies that block to its stack configuration buffer at r1+0x30, then passes the buffer to CApp constructor 0x8000C4C4.
+- Before the copy, the routine calls 0x80013754 and 0x8001BA08 to obtain/interpret the configuration. The branch at 0x8000B5EC chooses between the two setup paths; one path calls 0x80056A08, 0x80052DEC and 0x8001B60C, while the other calls 0x8001B7E8.
+- CApp constructor then reads the first word of that 0x100-byte buffer and writes it to this+0x2C4 as a boolean mode flag. Separately, the already-traced ENTER GAME TEST selection writes this+0x2C4=1 during the live menu state transition.
+
+This ties CApp mode to a SegaBoot boot-configuration block at 0x80003100. It is not yet proven that this block is the restored game-side wake marker, nor that its first word is the same value as the VS2002 0x811FFF00 marker. The next pass must inspect 0x80013754, 0x8001BA08, 0x8001B60C, 0x8001B7E8 and the 0x80003100 structure before asserting that relationship. This is now a more direct route to the game-test launch condition than continuing to guess at menu labels.
+
+Evidence: checksum-verified SegaBoot disassembly in analysis artifact 15283095606 (run #114). No firmware/game payload included.
