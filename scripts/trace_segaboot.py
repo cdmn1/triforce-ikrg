@@ -65,7 +65,8 @@ def main():
     lines.append(f"\\nDATA POINTERS BETWEEN LOADED DATA SECTIONS: {len(data_ptrs)}")
     for slot,target,sec in data_ptrs:
         if (0x8006C000 <= slot < 0x8006D000 or 0x8006C000 <= target < 0x8006D000 or
-            0x8006EB00 <= slot < 0x8006EC20):
+            0x8006EB00 <= slot < 0x8006EC20 or 0x800D1A40 <= slot < 0x800D1C00 or
+            0x800D1A40 <= target < 0x800D1C00):
             lines.append(f"DATAPTR SLOT 0x{slot:08X} (section {sec}) -> 0x{target:08X}")
     lines.append(f"\\nDATA WORDS POINTING INTO EXECUTABLE SECTIONS: {len(code_ptrs)}")
     for slot,target,sec in code_ptrs[:3000]:
