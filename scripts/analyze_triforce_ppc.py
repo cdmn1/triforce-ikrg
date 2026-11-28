@@ -53,6 +53,7 @@ def main():
     lines = [
         "TRIFORCE REFERENCE POWERPC STATIC ANALYSIS",
         "Metadata-only output; executable bytes are not included.",
+        "ANALYSIS REVISION: menu-state/JVS dispatch trace 2026-11-28.",
         f"IMAGE: {args.image.name}",
         f"IMAGE SIZE: {size:,} bytes",
         f"DOL OFFSET: 0x{dol_offset:X}",
