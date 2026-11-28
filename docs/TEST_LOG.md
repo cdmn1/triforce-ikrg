@@ -339,3 +339,12 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - This exactly matches the documented OSSetSaveRegion -> OSResetSystem contract and connects CTestMain selection index 9 -> CTest action 3 -> CApp flag 0x2C4=1 -> firmware wake word 0x811FFF00=1 -> preserved-region registration -> reset.
 - Next: verify the internal implementations of 0x80052C90 and 0x80052DEC, then follow the reset into SegaBoot's normal DIMM game-load path. The user's end-to-end Dolphin result (VS2002 GAME TEST MENU appears) is already confirmed; no user re-test is required.
 - Next CI analysis run: #120, run ID 46194892590.
+
+
+## 2026-11-28 — SegaBoot save-region setter/getter pair narrowed
+
+- 0x80052C90 stores the start and end arguments at -0x78C8(r13) and -0x78C4(r13), matching the save-region registration semantics already seen in VS2002's 0x801CB8E4.
+- Startup helper 0x80013754 calls 0x80052C9C with two output pointers, validates the returned range and copies 0x100 bytes from the registered region into the CApp config buffer.
+- This confirms SegaBoot registers and restores the same 256-byte preserved interval; it is not just a one-time marker store.
+- Do not yet label 0x80052DEC as a direct OSResetSystem wrapper. Its shutdown/callback path calls 0x8001E2DC and 0x80052950, which are the remaining reset-chain targets.
+- Evidence: run #119 artifact 15282948262.
