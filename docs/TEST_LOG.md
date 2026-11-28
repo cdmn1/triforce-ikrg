@@ -237,3 +237,14 @@ Record exact artifact version, toolchain/container tag, emulator version or hard
 - OpenGP's Triforce SDK notes independently document OSSetSaveRegion -> OSResetSystem -> OSGetExecParams restoring the region at the next boot. The VS2002 manual says System Menu ENTER GAME TEST enters the individual game test mode.
 - Closed: the user has already confirmed that selecting ENTER GAME TEST opens the VS2002 GAME TEST MENU with game-specific settings, including difficulty and input tests. Do not request another screenshot or repeat demonstration. The remaining task is static reconstruction of SegaBoot's menu-selection and launch path.
 - Added scripts/trace_segaboot.py and a CI run to improve SegaBoot PPC xrefs. Run #74 is still in progress at the time of this log entry; its report must be reviewed before claiming a low-level SegaBoot handler trace.
+
+
+
+## 2026-11-28 — SegaBoot CTestMain class and vtable located
+
+- Corrected the SegaBoot PPC section classification: executable sections end at VA 0x8006BC80. The corrected pass decodes 104,329 valid PPC instructions; the earlier 106,453 count included some data sections and is superseded.
+- Identified the CTestMain class record at 0x800D1AA8 (name string 0x8006C970) and its vtable pointer at 0x800D1AAC -> 0x8006EE80. The adjacent CTestBase record points to vtable 0x8006EE74.
+- CTestMain vtable function targets: 0x8000F3FC, 0x8000F2B4, 0x8000F0C8, 0x8000F050, 0x80011080, 0x80010BDC, 0x80010234, 0x8000FE9C.
+- Mapped the System Menu item descriptors and IDs at 0x8006C910 onward. The ordinary diagnostic entries map to IDs; the two ENTER GAME TEST descriptors at 0x8006C8E0 and 0x8006C8F8 are outside that diagnostic array, suggesting a distinct/special selection path. This remains a static-analysis lead, not yet a proven dispatch.
+- CI trace artifacts: run #91 (run ID 46190672610) and run #95 (run ID 46190989218). Metadata-only artifacts; no firmware payload uploaded.
+- Next: inspect complete CTestMain virtual method bodies and indirect dispatch callsites, then follow the selected action into the media-board/game relaunch path. No user test is pending.
