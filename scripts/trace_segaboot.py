@@ -206,6 +206,7 @@ def main():
             if x.address not in emitted:
                 emitted.add(x.address); lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str}")
     # Dump the CTest/CTestMain construction chain and related factory routines.
+    addr_index={x.address:i for i,x in enumerate(ins)}
     extra_targets=(0x8000EE7C,0x8000F490,0x8006A43C,0x8004F924)
     lines.append(f"\\nCTest MENU CONSTRUCTION/FAÇTORY BODIES")
     for target in extra_targets:
@@ -220,7 +221,6 @@ def main():
     # Dump full bodies of methods referenced by the CTestMain vtable.
     testmain_targets=sorted({target for slot,target,sec in code_ptrs if 0x8006EE80 <= slot <= 0x8006EEF0})
     lines.append(f"\\nCTestMain VTABLE METHOD BODIES ({len(testmain_targets)} targets)")
-    addr_index={x.address:i for i,x in enumerate(ins)}
     for target in testmain_targets:
         if target not in addr_index: continue
         ix=addr_index[target]; end=ix
