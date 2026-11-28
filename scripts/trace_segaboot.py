@@ -61,7 +61,7 @@ def main():
             if op.type==CS_OP_REG and op.reg in (PPC_REG_R2,PPC_REG_R13) and x.mnemonic in ("lis","addis","addi","ori","or","mr"):
                 baseops.append(x); break
     lines.append(f"R2/R13 GLOBAL-BASE INSTRUCTIONS: {len(baseops)}")
-    for x in baseops:
+    for x in baseops[:5000]:
         lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str}")
     # Find direct address constructions to any loaded string pointer slot or string.
     targets=set(string_map)|{x[0] for x in slots}
@@ -111,7 +111,7 @@ def main():
     ordered=[x.address for x in ins]
     lines.append(f"\nINSTRUCTION WINDOWS AROUND REFERENCE/GLOBAL ACCESS SITES: {len(centers)}")
     emitted=set()
-    for center in sorted(centers):
+    for center in sorted(centers)[:250]:
         ix=ordered.index(center)
         lines.append(f"-- WINDOW @ 0x{center:08X} --")
         for x in ins[max(0,ix-12):min(len(ins),ix+20)]:
@@ -120,7 +120,7 @@ def main():
     # All direct calls and their destination addresses, useful for reconstructing menu dispatch.
     calls=[x for x in ins if x.mnemonic in ("bl","bla") and x.operands and x.operands[0].type==PPC_OP_IMM]
     lines.append(f"\nDIRECT BL CALLS: {len(calls)}")
-    for x in calls: lines.append(f"0x{x.address:08X} -> 0x{x.operands[0].imm&0xffffffff:08X}")
+    for x in calls[:10000]: lines.append(f"0x{x.address:08X} -> 0x{x.operands[0].imm&0xffffffff:08X}")
     a.output.parent.mkdir(parents=True,exist_ok=True)
     a.output.write_text("\n".join(lines)+"\n",encoding="utf-8")
     print(f"Wrote {a.output}: {len(lines):,} lines; {len(ins):,} PPC instructions; {len(slots)} string pointers; {len(toc_hits)} TOC hits")
