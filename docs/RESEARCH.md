@@ -291,7 +291,7 @@ The post-loop trace now reaches the concrete hand-off routine. This is the stron
 
 0x80052C90 is confirmed as the saved-region setter. However, 0x80052DEC is not a direct OSResetSystem wrapper: its mode-0 path performs firmware/baseboard shutdown callbacks and calls 0x80052950, which loads the media-board apploader and transfers control to it. This is a different reset/relaunch implementation from the game's OSSetSaveRegion / OSResetSystem call pair, while preserving the same 256-byte wake-region contract.
 
-This explains the complete design at a code-flow level: gameplay TEST asks the game to preserve a 256-byte region whose first word is 1 and reset; SegaBoot presents the SYSTEM MENU; choosing ENTER GAME TEST makes SegaBoot prepare that same first-word marker, register the same 0x811FFF00..0x81200000 region, and reset again so the selected game starts in its own GAME TEST mode. This is consistent with the user's already-confirmed Dolphin result. The remaining confirmation is to inspect 0x80052C90 and 0x80052DEC bodies and trace how the booted game is selected/relaunched after the reset.
+This explains the complete design at a code-flow level: gameplay TEST asks the game to preserve a 256-byte region whose first word is 1 and hand control back to SegaBoot; SegaBoot presents the SYSTEM MENU; choosing ENTER GAME TEST makes SegaBoot prepare the marker again, publish the same 0x811FFF00..0x81200000 region, and hand control to the media-board apploader so the selected game starts in its own GAME TEST mode. This is consistent with the user's already-confirmed Dolphin result. The firmware setter, shutdown manager, apploader read and branch have now been traced; remaining work is the low-level DI queue execution detail.
 
 CI evidence: run #117, https://github.com/cdmn1/triforce-ikrg/actions/runs/46194614151, metadata-only artifact 15282997627. No firmware or game payload was uploaded.
 
@@ -305,7 +305,7 @@ The post-loop path now connects the CApp selection flag to the same 256-byte wak
 - 0x8000BB50 validates the source/destination pointers and the CApp saved-region fields at offsets 0x2E8 and 0x2EC. It clears the destination 0x100-byte buffer, writes its first word as 1 when CApp flag 0x2C4 is nonzero (otherwise 0), then copies the remaining saved-region bytes from the registered/source buffer. This is the firmware-side propagation of the GAME TEST wake marker.
 - Startup then calls 0x8001C358 for object/finalization cleanup.
 - It calls 0x8001365C with mode 1 and the prepared saved-region buffer. This routine performs baseboard/system cleanup, ensures a 0x100-byte region is placed at 0x811FFF00..0x81200000 (copying it there if the supplied pointer is outside the preserved range), then calls 0x80052C90 with start 0x811FFF00 and end 0x81200000, followed by 0x80052DEC with arguments (0,0,0).
-- That call sequence matches the documented OSSetSaveRegion -> OSResetSystem contract. The two firmware routines at 0x80052C90 and 0x80052DEC are being disassembled directly in the next CI pass to confirm their exact identities.
+- The saved-region registration follows the same preservation contract described by OSSetSaveRegion, but SegaBoot's exit path is a custom shutdown/apploader hand-off, not a direct OSResetSystem call. The firmware routines have now been disassembled.
 
 This is the missing firmware-side connection: selecting ENTER GAME TEST sets CApp flag 0x2C4; the post-loop code turns that flag into the 0x811FFF00 wake word, registers the 256-byte region, and requests a system reset. The user has already confirmed that the subsequent Dolphin boot reaches the VS2002 GAME TEST MENU. Remaining static work is to verify the two OS routine implementations and trace the reset's return through SegaBoot's normal DIMM game-load path.
 
@@ -350,14 +350,14 @@ The caller in 0x8000B484 confirms the argument flow, not just the individual hel
 - 0x8000B6DC..0x8000B6E8 then calls 0x8000BB50 with CApp, destination buffer r1+0x30, and source pointer r1+0x130.
 - On success, 0x8000B740 calls 0x8001C358 to finalize/destroy the CApp object.
 - 0x8000B754..0x8000B75C calls 0x8001365C with mode 1 and the prepared buffer at r1+0x30.
-- OSResetSystem at 0x80052DEC calls the low-level reset helper 0x80052950. That helper reads the OSSetSaveRegion globals, performs DI operations including a 0x20-byte transfer at media-board offset 0x2440, then calls final helper 0x80052934.
+- Firmware shutdown manager 0x80052DEC calls apploader loader 0x80052950. That helper reads the firmware's hand-off region globals, performs DI operations including a 0x20-byte transfer at media-board offset 0x2440, then branches to the loaded apploader through 0x80052934.
 
 This confirms the firmware's launch hand-off order: CApp menu exit -> 256-byte wake block with marker -> CApp teardown -> saved-region bounds publication -> firmware shutdown manager -> Triforce media-board DI/apploader sequence. The DI offset 0x2440 is the same firmware-map trigger already confirmed by the user's v08 probe and Dolphin's AM-Mediaboard implementation.
 
 
 ## Correction: SegaBoot uses an apploader hand-off, not a direct OSResetSystem call (2026-11-28)
 
-The full low-level trace resolves an important distinction. The game-side gameplay TEST path uses its own OSSetSaveRegion/OSResetSystem helper. SegaBoot's ENTER GAME TEST return path preserves the same region but then performs a controlled media-board/apploader hand-off instead of directly calling OSResetSystem.
+The full low-level trace resolves an important distinction. VS2002's gameplay TEST path registers the saved region and enters its own reset/shutdown manager; its apploader loader is at 0x801CB72C. SegaBoot's ENTER GAME TEST return path preserves the same region but then performs a controlled media-board/apploader hand-off instead of directly calling OSResetSystem. OpenGP documents the general OSSetSaveRegion/OSResetSystem contract, but the VS2002 and SegaBoot binaries implement their own surrounding hand-off code.
 
 - 0x80052C90 stores the apploader hand-off region bounds in globals -0x78C8/-0x78C4. 0x80052C9C is a distinct startup getter for globals -0x7914/-0x7918, used by 0x80013754 to retrieve the OS-preserved region.
 - 0x80052DEC(0,0,0) is a firmware/baseboard shutdown and hand-off manager. Its mode-0 path calls 0x80052950(0,0).
