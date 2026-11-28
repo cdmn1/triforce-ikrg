@@ -1024,7 +1024,9 @@ def main():
                             0x8005471C, 0x80233A5C, 0x80233BE4,
                             0x801BFB44, 0x80054C70, 0x800556E4,
                             0x8022A760, 0x8022A770, 0x800577CC,
-                            0x8005C270, 0x8005C310)
+                            0x8005C270, 0x8005C310, 0x80003270,
+                            0x80003140, 0x800C0610, 0x801C6598,
+                            0x801C55C4, 0x801C6100)
     for target in jvs_consumer_targets:
         if target not in instruction_by_address:
             lines.append(f"-- target 0x{target:08X}: not decoded --")
@@ -1100,7 +1102,8 @@ def main():
     handler_callers = (0x8003E5A4, 0x80057064, 0x8005A9B0, 0x800F8BC8,
                        0x80054CA0, 0x8005571C, 0x8005C270,
                        0x80054C70, 0x800556E4, 0x800577CC,
-                       0x8005C110, 0x8005C268, 0x8005C270, 0x8005C310)
+                       0x8005C110, 0x8005C268, 0x8005C270, 0x8005C310,
+                       0x80003270, 0x800C0610, 0x801C6598)
     for target in handler_targets:
         lines.append(f"-- direct callers of 0x{target:08X} --")
         sites = [addr for addr, op in calls
