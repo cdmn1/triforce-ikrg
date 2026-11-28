@@ -418,5 +418,5 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 
 - Header date at GCM offset 0x2440: 2003/09/04.
 - Header +0x10: 0x812002A4 (unresolved); +0x14: body-relative offset 0x1880; +0x18: body length 0x11568; +0x1C: zero.
-- The loader reads the body from GCM offset 0x42E0, aligned length 0x11580, into 0x81300000 and branches there.
+- The loader reads the body from GCM offset 0x3CE0, aligned length 0x11580, into 0x81300000 and branches there.
 - A follow-up CI pass disassembles this secondary loader body at its runtime address; only metadata/disassembly is uploaded.
