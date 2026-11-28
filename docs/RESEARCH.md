@@ -433,6 +433,6 @@ The 0x20-byte header at GCM offset 0x2440 has now been extracted as metadata fro
 - Relative body offset +0x14: `0x00001880`
 - Body length +0x18: `0x00011568`
 - Reserved +0x1C: `0`
-- The loader therefore reads from GCM offset `0x2440 + 0x20 + 0x1880 = 0x42E0`, length `0x11568` (32-byte aligned DMA length `0x11580`), into `0x81300000`, then branches there.
+- The loader therefore reads from GCM offset `0x2440 + 0x20 + 0x1880 = 0x3CE0`, length `0x11568` (32-byte aligned DMA length `0x11580`), into `0x81300000`, then branches there.
 
-This confirms that the DI read at `0x2440` is a custom dated SegaBoot loader header, not just an opaque standard apploader pointer. The code at `0x81300000` is a 0x11568-byte secondary loader body embedded at file offset 0x42E0. The next CI pass now disassembles that body as PPC code at its runtime address and uploads only the disassembly/metadata, never the firmware bytes.
+This confirms that the DI read at `0x2440` is a custom dated SegaBoot loader header, not just an opaque standard apploader pointer. The code at `0x81300000` is a 0x11568-byte secondary loader body embedded at file offset 0x3CE0. The next CI pass now disassembles that body as PPC code at its runtime address and uploads only the disassembly/metadata, never the firmware bytes.
