@@ -205,6 +205,19 @@ def main():
         for x in ins[max(0,ix-12):min(len(ins),ix+20)]:
             if x.address not in emitted:
                 emitted.add(x.address); lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str}")
+    # Dump full bodies of methods referenced by the CTestMain vtable.
+    testmain_targets=sorted({target for slot,target,sec in code_ptrs if 0x8006EE80 <= slot <= 0x8006EEF0})
+    lines.append(f"\\nCTestMain VTABLE METHOD BODIES ({len(testmain_targets)} targets)")
+    addr_index={x.address:i for i,x in enumerate(ins)}
+    for target in testmain_targets:
+        if target not in addr_index: continue
+        ix=addr_index[target]; end=ix
+        while end < len(ins)-1 and end-ix < 500:
+            if ins[end].mnemonic=="blr" and end>ix: break
+            end+=1
+        lines.append(f"-- CTestMain METHOD 0x{target:08X} --")
+        for y in ins[ix:end+1]:
+            lines.append(f"0x{y.address:08X}: {y.mnemonic} {y.op_str}")
     # All direct calls and their destination addresses, useful for reconstructing menu dispatch.
     calls=[x for x in ins if x.mnemonic in ("bl","bla") and x.operands and x.operands[0].type==PPC_OP_IMM]
     lines.append(f"\nDIRECT BL CALLS: {len(calls)}")
