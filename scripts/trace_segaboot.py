@@ -140,6 +140,19 @@ def main():
                 candidate_base=(slot-x.operands[2].imm)&0xffffffff
                 if candidate_base in bases:
                     addi_hits.append((x,slot,target,reg))
+    data_ranges=[(v,v+n) for i,o,v,n in sections if i >= 7]
+    toc_data=[]
+    for x in ins:
+        for op in x.operands:
+            if op.type==PPC_OP_MEM and op.mem.base in (PPC_REG_R2,PPC_REG_R13):
+                bases=r2vals if op.mem.base==PPC_REG_R2 else r13vals
+                for base in bases:
+                    ea=(base+op.mem.disp)&0xffffffff
+                    if any(lo <= ea < hi for lo,hi in data_ranges):
+                        toc_data.append((x,ea,op.mem.base))
+    lines.append(f"\\nGLOBAL-BASE REFERENCES INTO LOADED DATA SECTIONS: {len(toc_data)}")
+    for x,ea,reg in toc_data[:3000]:
+        lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str} [r{reg}+disp -> 0x{ea:08X}]")
     lines.append(f"\\nGLOBAL-BASE LOADS THAT RESOLVE TO STRING POINTERS: {len(toc_hits)}")
     for x,slot,target,reg in toc_hits:
         lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str} [base r{reg}] -> slot 0x{slot:08X} -> 0x{target:08X} {string_map[target]}")
