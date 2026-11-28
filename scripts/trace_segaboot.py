@@ -444,6 +444,16 @@ def main():
         app_lines.append(chr(10)+"DIRECT CALL TARGETS:")
         for target,count in call_targets.most_common():
             app_lines.append(f"0x{target:08X}: {count}")
+        app_lines.append(chr(10)+"HEADER/BOOT/DI CONSTANT REFERENCES:")
+        for value in (0x812002A4,0x812FDFF0,0x812FDFEC,0x811FFF00,0x81300000,0xCC006000,0xCC006014,0xCC006018,0xCC00601C,0x800000F4,0x80003100,0x00002440,0x00002460):
+            needle=struct.pack(">I",value)
+            hits=[m.start() for m in re.finditer(re.escape(needle),app_bytes)]
+            app_lines.append(f"0x{value:08X}: "+(", ".join(f"file+0x{h:X}/VA 0x{0x81300000+h:08X}" for h in hits[:32]) if hits else "no aligned raw hit"))
+        app_lines.append(chr(10)+"PRINTABLE ASCII STRINGS:")
+        for m in re.finditer(rb"[ -~]{4,}",app_bytes):
+            raw=m.group(0)
+            if len(raw)<=160:
+                app_lines.append(f"file+0x{m.start():X}/VA 0x{0x81300000+m.start():08X}: {raw.decode('ascii','replace')}")
         app_lines.append(chr(10)+"FULL DISASSEMBLY:")
         for x in app_ins:
             app_lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str}")
