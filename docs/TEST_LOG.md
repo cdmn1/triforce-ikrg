@@ -328,3 +328,14 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - This exactly matches the shape/order of the game's OSSetSaveRegion then OSResetSystem sequence. The two SegaBoot callee bodies are the final confirmation target.
 - Interpretation: SegaBoot re-arms the same preserved 256-byte wake marker before resetting, which explains how the selected game can start in its internal GAME TEST mode. This is consistent with the user's already-confirmed Dolphin behavior.
 - Evidence: run #117, https://github.com/cdmn1/triforce-ikrg/actions/runs/46194614151, artifact ID 15282997627.
+
+
+
+## 2026-11-28 — SegaBoot propagates the GAME TEST wake region and resets
+
+- Post-CApp-loop handler 0x8000BB50 validates the CApp saved-region pointers at offsets 0x2E8/0x2EC, clears a 256-byte destination, writes word 0 as 1 iff CApp flag 0x2C4 is set, then copies the rest of the 256-byte region.
+- Startup calls 0x8001C358 for finalization, then 0x8001365C with mode 1 and the prepared region pointer.
+- 0x8001365C ensures the 256-byte block is at 0x811FFF00..0x81200000, copies it there if needed, calls 0x80052C90 with those start/end addresses, then calls 0x80052DEC(0,0,0).
+- This exactly matches the documented OSSetSaveRegion -> OSResetSystem contract and connects CTestMain selection index 9 -> CTest action 3 -> CApp flag 0x2C4=1 -> firmware wake word 0x811FFF00=1 -> preserved-region registration -> reset.
+- Next: verify the internal implementations of 0x80052C90 and 0x80052DEC, then follow the reset into SegaBoot's normal DIMM game-load path. The user's end-to-end Dolphin result (VS2002 GAME TEST MENU appears) is already confirmed; no user re-test is required.
+- Next CI analysis run: #120, run ID 46194892590.
