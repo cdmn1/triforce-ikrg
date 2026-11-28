@@ -208,6 +208,18 @@ def main():
     calls=[x for x in ins if x.mnemonic in ("bl","bla") and x.operands and x.operands[0].type==PPC_OP_IMM]
     lines.append(f"\nDIRECT BL CALLS: {len(calls)}")
     for x in calls[:10000]: lines.append(f"0x{x.address:08X} -> 0x{x.operands[0].imm&0xffffffff:08X}")
+    # Capture PPC indirect-call dispatch sequences (virtual methods/function tables).
+    indirect_sites=[]
+    for idx,x in enumerate(ins):
+        if x.mnemonic=="mtctr":
+            tail=ins[idx+1:idx+4]
+            if any(y.mnemonic in ("bctrl","bctr") for y in tail):
+                indirect_sites.append((idx,x))
+    lines.append(f"\\nINDIRECT CTR DISPATCH SITES: {len(indirect_sites)}")
+    for idx,x in indirect_sites[:500]:
+        lines.append(f"-- INDIRECT CALL @ 0x{x.address:08X} --")
+        for y in ins[max(0,idx-5):min(len(ins),idx+4)]:
+            lines.append(f"0x{y.address:08X}: {y.mnemonic} {y.op_str}")
     # Forward constant propagation for absolute and TOC-derived references into menu data.
     def va_to_file(va):
         for si,so,sv,sn in sections:
