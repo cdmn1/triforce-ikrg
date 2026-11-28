@@ -422,3 +422,17 @@ The follow-up disassembly of `0x80055F4C`, called by the request dispatcher thro
 This completes the path from the apploader read request to the DI DMA register programming. The queue dispatcher and completion poll are already traced; the remaining metadata check is the actual 0x20-byte header at GCM offset 0x2440, which will confirm the exact source offset and body length values used by this particular SegaBoot image.
 
 CI evidence: run #133, https://github.com/cdmn1/triforce-ikrg/actions/runs/46196946729, artifact 15284147218. The header metadata pass is running separately.
+
+
+## SegaBoot secondary apploader header decoded (2026-11-28)
+
+The 0x20-byte header at GCM offset 0x2440 has now been extracted as metadata from the checksum-verified private image:
+
+- Date: `2003/09/04`
+- Header word +0x10: `0x812002A4` (not consumed by the 0x52950 loader routine; meaning still unresolved)
+- Relative body offset +0x14: `0x00001880`
+- Body length +0x18: `0x00011568`
+- Reserved +0x1C: `0`
+- The loader therefore reads from GCM offset `0x2440 + 0x20 + 0x1880 = 0x42E0`, length `0x11568` (32-byte aligned DMA length `0x11580`), into `0x81300000`, then branches there.
+
+This confirms that the DI read at `0x2440` is a custom dated SegaBoot loader header, not just an opaque standard apploader pointer. The code at `0x81300000` is a 0x11568-byte secondary loader body embedded at file offset 0x42E0. The next CI pass now disassembles that body as PPC code at its runtime address and uploads only the disassembly/metadata, never the firmware bytes.
