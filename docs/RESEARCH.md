@@ -321,3 +321,19 @@ The focused trace now shows that the SegaBoot region-registration helper is a di
 The remaining low-level question is the exact reset implementation behind `0x80052DEC(0,0,0)`. Its body performs shutdown/callback processing and calls further system helpers, including `0x8001E2DC` and `0x80052950`; these are now being traced to distinguish the CPU reset call from baseboard/media-board teardown. Do not label `0x80052DEC` itself as a direct OSResetSystem wrapper until that final call chain is confirmed.
 
 Evidence: analysis run #119, https://github.com/cdmn1/triforce-ikrg/actions/runs/46194825226, metadata-only artifact 15282948262. No firmware/game payload included.
+
+
+## Final reset path reaches the SegaBoot apploader on the media board (2026-11-28)
+
+The reset helper's mode-0 path now identifies the next stage after saving the wake marker:
+
+- `0x80052DEC(0,0,0)` performs the firmware's shutdown/callback sequence. In its mode-0 branch it calls `0x80052950` with the remaining two arguments, here `(0,0)`.
+- `0x80052950` reads the saved-region start/end globals (`-0x78C8(r13)` / `-0x78C4(r13)`) and publishes them to the low-memory hand-off area before beginning media-board I/O.
+- It calls the media-board read helper `0x80059214` with byte offset `0x2440` and length `0x20` to fetch the apploader header, waits for completion through `0x80059664`, then reads the remaining apploader body using the size fields in that header. The second read uses offset `0x2440 + header/body alignment`.
+- It then calls the apploader setup/continuation helpers (`0x8004FF08`, `0x80052934`) and finishes the media-board transfer sequence. The exact entrypoint/close callback semantics are the next small target, but the firmware's post-menu path is now proven to load the apploader from the media board.
+
+This connects directly to the Dolphin source finding and the user's v08 probe: Dolphin's AM-Mediaboard switches subsequent reads to the SegaBoot firmware buffer when the DI read at byte offset `0x2440` occurs with the preserved marker set. The actual SegaBoot reset path does issue a read at `0x2440`, so the v08 probe exercised the same firmware-map trigger that the real menu hand-off uses.
+
+The end-to-end static chain is now: ENTER GAME TEST action → CApp mode flag 1 → 256-byte marker at `0x811FFF00` → saved-region start/end registration → firmware shutdown/restart manager → DI apploader read at `0x2440` → apploader transfer/launch → normal game boot, where the game consumes the preserved marker and enters its own GAME TEST mode. This matches the already-confirmed Dolphin behavior. Real Triforce hardware remains untested.
+
+CI evidence for the save-region getter/setter and reset internals: run #121, https://github.com/cdmn1/triforce-ikrg/actions/runs/46195088695, artifact 15282928692. The focused apploader helper trace is being added in the next CI pass.
