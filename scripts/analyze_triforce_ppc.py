@@ -1026,7 +1026,7 @@ def main():
                             0x8022A760, 0x8022A770, 0x800577CC,
                             0x8005C270, 0x8005C310, 0x8005BF08, 0x8005ED8C, 0x800541E8, 0x801BFB30, 0x80003270,
                             0x80003140, 0x800C0610, 0x801C6598,
-                            0x801C55C4, 0x801C6100, 0x801CE034, 0x801C7F08, 0x801CDFA0, 0x80003100, 0x80003294, 0x8005BED8, 0x801CB8E4, 0x801CBA40)
+                            0x801C55C4, 0x801C6100, 0x801CE034, 0x801C7F08, 0x801CDFA0, 0x80003100, 0x80003294, 0x8005BED8, 0x801CB8E4, 0x801CBA40, 0x801CB6D8, 0x801C97C0)
     for target in jvs_consumer_targets:
         if target not in instruction_by_address:
             lines.append(f"-- target 0x{target:08X}: not decoded --")
