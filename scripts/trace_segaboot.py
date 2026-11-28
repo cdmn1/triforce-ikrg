@@ -126,7 +126,7 @@ def main():
             if y.mnemonic=="addi": value=((hi<<16)+op[-1].imm)&0xffffffff
             elif y.mnemonic=="ori": value=(hi<<16)|(op[-1].imm&0xffff)
             else: continue
-            if any(lo <= value < hi for lo,hi in data_ranges):
+            if any(lo <= value < hi for lo,hi in data_ranges) or 0x8008F000 <= value < 0x80090000:
                 range_refs.append((value,x,y))
             break
     lines.append(f"\\nDIRECT ADDRESS CONSTRUCTIONS INTO DATA SECTIONS: {len(range_refs)}")
@@ -177,7 +177,7 @@ def main():
                 bases=r2vals if op.mem.base==PPC_REG_R2 else r13vals
                 for base in bases:
                     ea=(base+op.mem.disp)&0xffffffff
-                    if any(lo <= ea < hi for lo,hi in data_ranges):
+                    if any(lo <= ea < hi for lo,hi in data_ranges) or 0x8008F000 <= ea < 0x80090000:
                         toc_data.append((x,ea,op.mem.base))
     lines.append(f"\\nGLOBAL-BASE REFERENCES INTO LOADED DATA SECTIONS: {len(toc_data)}")
     for x,ea,reg in toc_data[:3000]:
@@ -194,7 +194,7 @@ def main():
         centers={x.address for x in baseops if x.mnemonic in ("lwz","lwzu","lis","addis") and any(o.type==PPC_OP_MEM and o.mem.base in (PPC_REG_R2,PPC_REG_R13) for o in x.operands)}
     ordered=[x.address for x in ins]
     priority_centers={x.address for value,x,y in range_refs if 0x8006C000 <= value < 0x8006D000}
-    priority_centers|={x.address for x,ea,reg in toc_data if 0x8006C000 <= ea < 0x8006D000 or 0x800D1A40 <= ea < 0x800D1C00}
+    priority_centers|={x.address for x,ea,reg in toc_data if 0x8006C000 <= ea < 0x8006D000 or 0x800D1A40 <= ea < 0x800D1C00 or 0x8008F000 <= ea < 0x80090000}
     priority_centers|={target for slot,target,sec in code_ptrs if 0x8006EB28 <= slot <= 0x8006EB64 or 0x8006EE80 <= slot <= 0x8006EEF0}
     window_order=sorted(priority_centers)+sorted(centers-priority_centers)
     lines.append(f"\nINSTRUCTION WINDOWS AROUND REFERENCE/GLOBAL ACCESS SITES: {len(centers)} (priority menu refs: {len(priority_centers)})")
