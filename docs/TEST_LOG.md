@@ -211,3 +211,17 @@ Record exact artifact version, toolchain/container tag, emulator version or hard
 - A DI read at byte offset `0x2440`, with saved-region word `0x811FFF00 == 1` and no SegaBoot signature at `0x8006BF70`, enables firmware-map mode. Subsequent reads use the SegaBoot firmware buffer; Inquiry clears the map flag.
 - This confirms the v08 DI source-switch probe and explains the firmware read path. It does not alone prove PPC reset or menu launch; the user's prior Dolphin test confirms the visible Triforce SYSTEM MENU destination.
 - Next focus: System Menu ENTER GAME TEST selection and the VS2002 startup condition that selects the game's Test Menu loop.
+
+
+## 2026-11-28 — SegaBoot firmware asset and initial analysis
+
+- Asset: private release `reference-v1`, `segaboot.gcm`, 2,097,152 bytes.
+- SHA-256: `9a2eee93f5ed961aea4b12a318e2b4a54fa69a31239c1378b8bef6ea02e90391`.
+- Workflow run #73: [46180254423](https://github.com/cdmn1/triforce-ikrg/actions/runs/46180254423), commit `7b06924e69a5a85f8fa57e6500397985312ccd1d`.
+- Result: **PASS**. Private game archive and SegaBoot firmware downloaded and checksum-verified; game structure, PPC game analysis, and SegaBoot analysis completed; metadata-only artifact uploaded.
+- Artifact: `triforce-system-menu-firmware-analysis`, ID `15277048108`; SHA-256 `4345ac9cd235a8576ddd5561d62c9256de52253dfcb33c68ad78aaac3781d230`.
+- SegaBoot structure: valid GameCube/Triforce magic; DOL offset `0x18000`; entry `0x80005418`; 10 file-backed sections; 12 FST entries.
+- Firmware keyword scan found 88 relevant strings, including SYSTEM MENU at `0x8006C7C0` and ENTER GAME TEST at `0x8006C8D0`.
+- Initial PPC analysis decoded 1,021 instructions but found no direct address-construction references to those strings. This is a useful first inventory, not yet a launch-path trace.
+- Firmware and game payloads were not included in the artifact. Only metadata and disassembly reports were uploaded.
+- Next: improve SegaBoot PPC code/data analysis and trace ENTER GAME TEST through its media-board launch command to VS2002's GAME TEST startup state.
