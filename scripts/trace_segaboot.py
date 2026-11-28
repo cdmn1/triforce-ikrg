@@ -206,7 +206,7 @@ def main():
             if x.address not in emitted:
                 emitted.add(x.address); lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str}")
     # Dump the CTest/CTestMain construction chain and related factory routines.
-    extra_targets=(0x8000EE7C,0x8000F490)
+    extra_targets=(0x8000EE7C,0x8000F490,0x8006A43C,0x8004F924)
     lines.append(f"\\nCTest MENU CONSTRUCTION/FAÇTORY BODIES")
     for target in extra_targets:
         if target not in addr_index: continue
