@@ -2,7 +2,7 @@
 """Trace SegaBoot PPC code/data references without exporting firmware bytes."""
 import argparse, hashlib, re, struct
 from pathlib import Path
-from capstone import Cs, CS_ARCH_PPC, CS_MODE_32, CS_MODE_BIG_ENDIAN
+from capstone import Cs, CS_ARCH_PPC, CS_MODE_32, CS_MODE_BIG_ENDIAN, CS_OP_REG
 from capstone.ppc import PPC_OP_IMM, PPC_OP_MEM, PPC_REG_R2, PPC_REG_R13
 
 TERMS = re.compile(rb"(system menu|game test|enter game|test menu|virtua striker|sega.?boot|select game|exit|service|jvs|dimm|media board|firmware|network)", re.I)
@@ -58,7 +58,7 @@ def main():
         for op in x.operands:
             if op.type==PPC_OP_MEM and op.mem.base in (PPC_REG_R2,PPC_REG_R13):
                 baseops.append(x); break
-            if op.type==PPC_OP_REG and op.reg in (PPC_REG_R2,PPC_REG_R13) and x.mnemonic in ("lis","addis","addi","ori","or","mr"):
+            if op.type==CS_OP_REG and op.reg in (PPC_REG_R2,PPC_REG_R13) and x.mnemonic in ("lis","addis","addi","ori","or","mr"):
                 baseops.append(x); break
     lines.append(f"R2/R13 GLOBAL-BASE INSTRUCTIONS: {len(baseops)}")
     for x in baseops:
