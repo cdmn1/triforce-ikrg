@@ -289,7 +289,7 @@ The post-loop trace now reaches the concrete hand-off routine. This is the stron
 3. 0x8000BB50 clears the 0x100-byte buffer and writes its first word from CApp field +0x2C4. For ENTER GAME TEST that word is 1; for the normal/exit path it is 0. This is the wake marker being prepared by SegaBoot.
 4. The caller then invokes 0x8001365C with arguments (1, buffer). That routine copies the 0x100-byte buffer to 0x811FFF00 when it is not already in the preserved region, computes the end address 0x81200000, and calls 0x80052C90 with the start/end pair. It then calls 0x80052DEC with (0,0,0).
 
-The 0x80052C90 / 0x80052DEC pair has the same argument shape and ordering as the already-identified game-side OSSetSaveRegion / OSResetSystem sequence (VS2002 calls its wrappers with 0x811FFF00..0x81200000, then OSResetSystem(0,0,0)). The callee bodies are being added to the next trace to confirm their exact wrapper identity, but the caller-side code already proves the preserved 256-byte marker is set immediately before the reset hand-off.
+0x80052C90 is confirmed as the saved-region setter. However, 0x80052DEC is not a direct OSResetSystem wrapper: its mode-0 path performs firmware/baseboard shutdown callbacks and calls 0x80052950, which loads the media-board apploader and transfers control to it. This is a different reset/relaunch implementation from the game's OSSetSaveRegion / OSResetSystem call pair, while preserving the same 256-byte wake-region contract.
 
 This explains the complete design at a code-flow level: gameplay TEST asks the game to preserve a 256-byte region whose first word is 1 and reset; SegaBoot presents the SYSTEM MENU; choosing ENTER GAME TEST makes SegaBoot prepare that same first-word marker, register the same 0x811FFF00..0x81200000 region, and reset again so the selected game starts in its own GAME TEST mode. This is consistent with the user's already-confirmed Dolphin result. The remaining confirmation is to inspect 0x80052C90 and 0x80052DEC bodies and trace how the booted game is selected/relaunched after the reset.
 
@@ -318,23 +318,25 @@ The focused trace now shows that the SegaBoot region-registration helper is a di
 - The startup restore helper `0x80013754` calls `0x80052C9C` with two output pointers, compares the returned end/start values, and copies 0x100 bytes from the registered region into the CApp configuration buffer when the range is valid. The `0x52C9C` callee body is included in the next pass to verify the exact getter stores.
 - Thus the SegaBoot path is not merely writing a magic word to a fixed address: it registers the exact 256-byte interval, then retrieves and copies that same preserved interval on the next boot.
 
-The remaining low-level question is the exact reset implementation behind `0x80052DEC(0,0,0)`. Its body performs shutdown/callback processing and calls further system helpers, including `0x8001E2DC` and `0x80052950`; these are now being traced to distinguish the CPU reset call from baseboard/media-board teardown. Do not label `0x80052DEC` itself as a direct OSResetSystem wrapper until that final call chain is confirmed.
+The low-level path is now resolved: `0x80052DEC(0,0,0)` performs shutdown/callback processing and invokes `0x80052950(0,0)`. The helper `0x8001E2DC` only updates reset/shutdown state bits in `0x800030E3`; it is not itself a CPU reset. The actual hand-off is the DI apploader load and indirect transfer described below. Do not describe the SegaBoot path as a direct OSResetSystem call.
 
 Evidence: analysis run #119, https://github.com/cdmn1/triforce-ikrg/actions/runs/46194825226, metadata-only artifact 15282948262. No firmware/game payload included.
 
 
 ## Final reset path reaches the SegaBoot apploader on the media board (2026-11-28)
 
-The reset helper's mode-0 path now identifies the next stage after saving the wake marker:
+The controlled hand-off's mode-0 path identifies the next stage after saving the wake marker:
 
 - `0x80052DEC(0,0,0)` performs the firmware's shutdown/callback sequence. In its mode-0 branch it calls `0x80052950` with the remaining two arguments, here `(0,0)`.
 - `0x80052950` reads the saved-region start/end globals (`-0x78C8(r13)` / `-0x78C4(r13)`) and publishes them to the low-memory hand-off area before beginning media-board I/O.
-- It calls the media-board read helper `0x80059214` with byte offset `0x2440` and length `0x20` to fetch the apploader header, waits for completion through `0x80059664`, then reads the remaining apploader body using the size fields in that header. The second read uses offset `0x2440 + header/body alignment`.
-- It then calls the apploader setup/continuation helpers (`0x8004FF08`, `0x80052934`) and finishes the media-board transfer sequence. The exact entrypoint/close callback semantics are the next small target, but the firmware's post-menu path is now proven to load the apploader from the media board.
+- It calls the media-board read helper `0x80059214` with byte offset `0x2440` and length `0x20` to fetch the apploader header into `0x800B2A00`, then waits through `0x80059664`.
+- It reads the apploader body directly to `0x81300000`. The source offset is `0x2440 + 0x20 + header[0x14]`; the byte count is the 32-byte-aligned `header[0x18]` length.
+- It invalidates the instruction cache for the loaded body with `0x8004FF08`, performs cache synchronization, then calls `0x80052934`. That four-instruction trampoline executes `sync; isync; mtlr r3; blr`, so the call with `r3=0x81300000` transfers control directly to the loaded apploader.
+- This confirms the post-menu path is a controlled media-board apploader hand-off, not a direct CPU reset call.
 
 This connects directly to the Dolphin source finding and the user's v08 probe: Dolphin's AM-Mediaboard switches subsequent reads to the SegaBoot firmware buffer when the DI read at byte offset `0x2440` occurs with the preserved marker set. The actual SegaBoot reset path does issue a read at `0x2440`, so the v08 probe exercised the same firmware-map trigger that the real menu hand-off uses.
 
-The end-to-end static chain is now: ENTER GAME TEST action → CApp mode flag 1 → 256-byte marker at `0x811FFF00` → saved-region start/end registration → firmware shutdown/restart manager → DI apploader read at `0x2440` → apploader transfer/launch → normal game boot, where the game consumes the preserved marker and enters its own GAME TEST mode. This matches the already-confirmed Dolphin behavior. Real Triforce hardware remains untested.
+The end-to-end static chain is now: ENTER GAME TEST action → CApp mode flag 1 → 256-byte marker at `0x811FFF00` → saved-region start/end registration → firmware shutdown manager → DI apploader header/body read → cache sync → branch to apploader at `0x81300000` → normal game boot, where the game consumes the preserved marker and enters its own GAME TEST mode. This matches the already-confirmed Dolphin behavior. Real Triforce hardware remains untested.
 
 CI evidence for the save-region getter/setter and reset internals: run #121, https://github.com/cdmn1/triforce-ikrg/actions/runs/46195088695, artifact 15282928692. The focused apploader helper trace is being added in the next CI pass.
 
@@ -351,3 +353,17 @@ The caller in 0x8000B484 confirms the argument flow, not just the individual hel
 - OSResetSystem at 0x80052DEC calls the low-level reset helper 0x80052950. That helper reads the OSSetSaveRegion globals, performs DI operations including a 0x20-byte transfer at media-board offset 0x2440, then calls final helper 0x80052934.
 
 This confirms the firmware's launch hand-off order: CApp menu exit -> 256-byte wake block with marker -> CApp teardown -> saved-region registration -> OSResetSystem -> Triforce media-board DI/reset sequence. The DI offset 0x2440 is the same firmware-map trigger already confirmed by the user's v08 probe and Dolphin's AM-Mediaboard implementation.
+
+
+## Correction: SegaBoot uses an apploader hand-off, not a direct OSResetSystem call (2026-11-28)
+
+The full low-level trace resolves an important distinction. The game-side gameplay TEST path uses its own OSSetSaveRegion/OSResetSystem helper. SegaBoot's ENTER GAME TEST return path preserves the same region but then performs a controlled media-board/apploader hand-off instead of directly calling OSResetSystem.
+
+- 0x80052C90 is a two-store setter for the saved-region start/end globals. 0x80052C9C is the matching getter.
+- 0x80052DEC(0,0,0) is a firmware/baseboard shutdown and hand-off manager. Its mode-0 path calls 0x80052950(0,0).
+- 0x8001E2DC only updates state bits in 0x800030E3; it is not the CPU reset routine.
+- 0x80052950 reads the 0x20-byte apploader header from media-board byte offset 0x2440 into 0x800B2A00, then reads the body directly to 0x81300000 from offset 0x2440+0x20+header[0x14], with length aligned from header[0x18].
+- It invalidates the instruction cache for 0x81300000, synchronizes, then calls 0x80052934. That trampoline is exactly sync; isync; mtlr r3; blr, so it branches to the loaded apploader at 0x81300000.
+
+This explains the normal game reload: SegaBoot registers the 256-byte wake region, performs its shutdown sequence, reads the apploader through the media-board DI path, and transfers control to the apploader. The apploader then performs the normal game load; the preserved marker is available to the game, which enters its own GAME TEST menu. The user's already-confirmed Dolphin result matches this static path.
+
