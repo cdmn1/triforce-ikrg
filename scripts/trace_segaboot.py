@@ -23,6 +23,11 @@ def main():
     lines=["SEGABOOT PPC CODE/DATA XREF TRACE","Firmware bytes are never included.",
            f"SHA256: {hashlib.sha256(b).hexdigest()}",f"DOL OFFSET: 0x{dol:X}",f"ENTRY: 0x{entry:08X}"]
     for i,o,v,n in sections: lines.append(f"SECTION {i}: file+0x{o:X} VA=0x{v:08X} size=0x{n:X}")
+    if len(b)>=0x2460:
+        lines.append("\\nMEDIA-BOARD APPLOADER HEADER AT 0x2440")
+        lines.append("DATE/HEADER ASCII: "+b[0x2444:0x2454].split(b"\\x00")[0].decode("ascii","replace"))
+        for off in range(0,0x20,4):
+            lines.append(f"0x{0x2440+off:08X}: {struct.unpack_from('>I',b,0x2440+off)[0]:08X}")
     strings=[]
     for i,o,v,n in sections:
         part=b[dol+o:dol+o+n]
