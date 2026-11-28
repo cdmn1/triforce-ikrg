@@ -98,9 +98,10 @@ def main():
     for x in ins:
         for op in x.operands:
             if op.type==PPC_OP_MEM and op.mem.base==PPC_REG_R2:
-                for base in r2vals:
-                    addr=(base+op.mem.disp)&0xffffffff
-                    if addr in slot_by_va: toc_hits.append((x,addr,slot_by_va[addr]))
+                for slot,target in slot_by_va.items():
+                    candidate_base=(slot-op.mem.disp)&0xffffffff
+                    if candidate_base in r2vals:
+                        toc_hits.append((x,slot,target))
     lines.append(f"\nTOC LOADS THAT RESOLVE TO STRING POINTERS: {len(toc_hits)}")
     for x,slot,target in toc_hits:
         lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str} -> slot 0x{slot:08X} -> 0x{target:08X} {string_map[target]}")
