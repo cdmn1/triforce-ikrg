@@ -191,7 +191,7 @@ def main():
             for r in range(3,13): regs.pop(r,None)
     lines.append(f"\\nCONSTANT-PROPAGATED MENU/DATA REFERENCES: {len(data_refs)}")
     for x,ea,raw,resolved in data_refs[:1000]:
-        extra=f" -> 0x{raw:08X} {resolved}" if raw is not None else ""
+        extra=f" -> 0x{raw:08X} {resolved}" if raw is not None else (f" {resolved}" if resolved else "")
         lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str} [EA 0x{ea:08X}]{extra}")
     a.output.parent.mkdir(parents=True,exist_ok=True)
     a.output.write_text("\n".join(lines)+"\n",encoding="utf-8")
