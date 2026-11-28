@@ -404,3 +404,11 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - 0x80059664 polls descriptor status and returns complete when state==3. 0x80059620 writes 0x2A to DI command register 0xCC006000 and clears pending status.
 - The 0x2440 apploader read is queued and DMA-dispatched through the normal SegaBoot DI scheduler, not a special-case direct memory copy.
 - Evidence: run #132 artifact 15283363472; follow-up traces the start helper and private image header metadata.
+
+
+## 2026-11-28 — DI DMA start registers identified
+
+- 0x80055F4C writes the destination address to 0xCC006014, transfer length to 0xCC006018 and start/control value 3 to 0xCC00601C.
+- 0x8005601C prepares transfer metadata and calls this helper; timeout handling is scheduled through the timer queue.
+- This confirms the DI queue's actual hardware DMA start sequence. The remaining metadata check is the exact apploader header at GCM offset 0x2440.
+- Evidence: run #133 artifact 15284147218.
