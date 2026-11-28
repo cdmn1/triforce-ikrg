@@ -164,3 +164,20 @@ OpenGP's documented Triforce SDK handling independently describes the same contr
 **Already confirmed by the user in Dolphin 2609b:** selecting ENTER GAME TEST from the Triforce SYSTEM MENU launches the VS2002 GAME TEST MENU, including game-specific settings such as difficulty and input tests. This is not a pending empirical test. The BOOT.ID in the supplied VS2002 image has empty GAME EXECUTABLE and TEST EXECUTABLE fields, consistent with the test menu being implemented inside the same DOL rather than a separate test executable. The remaining work is static reconstruction of how SegaBoot dispatches that selection and preserves/reuses the game's registered wake region.
 
 A new scripts/trace_segaboot.py CI pass continues PPC disassembly across invalid/data gaps. The latest completed trace decoded 106,453 instructions and identified the ENTER GAME TEST string and its two aligned pointer slots at 0x8006C8E8 and 0x8006C900, but did not yet resolve the consuming handler. A follow-up constant-propagation pass now checks absolute and TOC-derived loads, plus indexed memory accesses through menu-table bases, into the menu data area. The updated CI run must complete before interpreting those new references. Firmware/game payloads remain excluded from artifacts.
+
+
+
+## SegaBoot System Menu class and item-table identification (2026-11-28)
+
+The corrected PPC pass now disassembles only executable DOL sections (the contiguous code range ends at VA 0x8006BC80) and scans loaded data sections separately. It decodes 104,329 valid PPC instructions. This supersedes the earlier 106,453 count, which included some data sections mistakenly treated as code.
+
+The firmware's class metadata provides a much more specific route into the System Menu implementation:
+
+- The class-name record at 0x800D1AA8 points to the string `CTestMain` at 0x8006C970.
+- The adjacent vtable pointer at 0x800D1AAC is 0x8006EE80.
+- The base-class record immediately before it identifies `CTestBase` (name at 0x8006C97C, vtable at 0x8006EE74).
+- The CTestMain vtable contains method pointers at 0x8006EE9C, 0x8006EEA0, 0x8006EEA4, 0x8006EEA8, 0x8006EEB8, 0x8006EEC4, 0x8006EED0, and 0x8006EEDC. These resolve respectively to 0x8000F3FC, 0x8000F2B4, 0x8000F0C8, 0x8000F050, 0x80011080, 0x80010BDC, 0x80010234, and 0x8000FE9C.
+- The System Menu resource area contains two separate `ENTER GAME TEST` label pointers (0x8006C8E8 and 0x8006C900), with corresponding descriptor records beginning at 0x8006C8E0 and 0x8006C8F8.
+- A nearby descriptor-pointer/ID array begins at 0x8006C910. It maps the diagnostic page entries (RAM TEST, MEDIA BOARD TEST, SYSTEM INFORMATION, JVS TEST, SOUND TEST, CRT TEST, COIN ASSIGNMENTS, CLOCK SETTING, NETWORK SETTING) and two EXIT descriptors to numeric IDs. The two ENTER GAME TEST descriptors are not members of this particular array. That is a useful clue that the launch action is handled separately from the ordinary diagnostic-page list, but the code path still needs to be proven.
+
+The CTestMain vtable methods are now being dumped as complete function bodies, alongside the indirect CTR dispatch sites. The next static target is to identify which method handles the special ENTER GAME TEST selection and follow its calls into the media-board/game restart path. The already-confirmed Dolphin menu behavior remains closed; no user re-test is required.
