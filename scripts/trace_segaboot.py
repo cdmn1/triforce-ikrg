@@ -72,7 +72,7 @@ def main():
     for slot,target,sec in code_ptrs[:3000]:
         lines.append(f"CODEPTR SLOT 0x{slot:08X} (section {sec}) -> 0x{target:08X}")
     # Compact word map around the System Menu item descriptors and their adjacent tables.
-    for lo,hi in ((0x8006C600,0x8006C780),(0x8006C780,0x8006CA80),(0x8006CA80,0x8006CBA0),(0x8006EB00,0x8006EC20),(0x8006EE40,0x8006EF10),(0x800D1A40,0x800D1C00)):
+    for lo,hi in ((0x8006C600,0x8006C780),(0x8006C780,0x8006CA80),(0x8006CA80,0x8006CBA0),(0x8006EB00,0x8006EC20),(0x8006EC20,0x8006ED00),(0x8006EDC0,0x8006EF10),(0x800D1A40,0x800D1C00),(0x800D24F0,0x800D2570)):
         for i,o,v,n in sections:
             if v <= lo and hi <= v+n:
                 lines.append(f"\\nMENU DATA WORD MAP 0x{lo:08X}-0x{hi:08X}")
@@ -205,6 +205,18 @@ def main():
         for x in ins[max(0,ix-12):min(len(ins),ix+20)]:
             if x.address not in emitted:
                 emitted.add(x.address); lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str}")
+    # Dump the CTest/CTestMain construction chain and related factory routines.
+    extra_targets=(0x8000EE7C,0x8000F490)
+    lines.append(f"\\nCTest MENU CONSTRUCTION/FAÇTORY BODIES")
+    for target in extra_targets:
+        if target not in addr_index: continue
+        ix=addr_index[target]; end=ix
+        while end < len(ins)-1 and end-ix < 700:
+            if ins[end].mnemonic=="blr" and end>ix: break
+            end+=1
+        lines.append(f"-- CONSTRUCTION/FAÇTORY 0x{target:08X} --")
+        for y in ins[ix:end+1]:
+            lines.append(f"0x{y.address:08X}: {y.mnemonic} {y.op_str}")
     # Dump full bodies of methods referenced by the CTestMain vtable.
     testmain_targets=sorted({target for slot,target,sec in code_ptrs if 0x8006EE80 <= slot <= 0x8006EEF0})
     lines.append(f"\\nCTestMain VTABLE METHOD BODIES ({len(testmain_targets)} targets)")
