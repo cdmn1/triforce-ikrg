@@ -464,3 +464,18 @@ The full loader disassembly also identifies the two GC-AM DI command types used 
 - The game-apploader state machine submits reads through `0x8130AC08` and its request queue; those requests ultimately reach the `0x81300DF4`/`0x81300D24` Read path.
 
 This matches Dolphin's `AMMBDICommand::Inquiry` and `AMMBDICommand::Read` handlers: Inquiry clears the firmware map, while Read accesses the currently selected DIMM/firmware source. The raw hardware DI command `0x2A` seen in `0x8130904C` is a separate command and is not the GC-AM Inquiry or Read opcode.
+
+
+## VS2002 game apploader decoded; remaining boot-mode callback is external (2026-11-28)
+
+The supplied VS2002 image's own standard apploader is now decoded:
+
+- Header date `2001/12/07`; entrypoint `0x81200194`; code size `0x1554`; trailer size `0xFEC8`; body begins at GCM offset `0x2460` and is loaded at `0x81200000`.
+- The entrypoint returns the standard callbacks: init `0x812001BC`, main `0x8120049C`, close `0x81200D40`.
+- The main callback parses FST/DOL metadata, supplies the DOL sections for the secondary loader to read, and updates low-memory boot fields including `0x800000E8`, `0x800000EC`, `0x800000F0`, and `0x800000F4`.
+- No direct references to `0x811FFF00`, `0x812FDFF0`, or `0x812FDFEC` occur in the apploader body. The game OS startup routine `0x801C7F08` is the consumer of the saved-region bounds, as already established.
+- The DOL entrypoint at `0x80003140` reads the OSExecParams pointer at `0x800000F4`; if the field at `+0x0C` is 2 or 3, it invokes an OS-supplied callback pointer at `0x7FE0ACD0` before entering the game main path. `0x7FE0ACD0` is outside the supplied VS2002 DOL and SegaBoot DOL images.
+
+This is the remaining boundary for exact game-test mode reconstruction. The user-visible path is already confirmed in Dolphin, and OpenGP documents the general BootDispatcher/saved-region behavior, but the callback implementation itself resides in the Triforce OS/boot firmware. The current private reference-assets release contains the VS2002 archive and `segaboot.gcm`, but not `IPL_TRI.bin` or an equivalent OS firmware dump. Further static tracing of the exact callback requires that missing firmware image (or a memory dump containing `0x7FE0ACD0`).
+
+CI evidence: VS2002 apploader analysis run #138, https://github.com/cdmn1/triforce-ikrg/actions/runs/46198534396, artifact 15284239740. The apploader report is metadata/disassembly only; the game image itself remains excluded.
