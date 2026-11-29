@@ -522,3 +522,16 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - Artifact: [triforce-hello-v13](https://github.com/cdmn1/triforce-ikrg/actions/runs/46266270625/artifacts/15311822525), artifact ID `15311822525`; archive SHA-256 `5c373732d81cb2c9e1c8d0bd551d70f5cde1b96fa721da57d47f0c5a605aec8e`.
 - v13 removes the failed generic `SYS_ResetSystem` call. On JVS TEST it writes the 256-byte wake marker, saved-region bounds and low-memory flag; performs the user-validated read-only GC-AM DI reads; reads the SegaBoot header at `0x2440`; reads the `0x11568`-byte secondary loader trailer from `0x3CE0` (aligned to `0x11580`) to `0x81300000`; invalidates caches; and transfers execution to the loaded secondary loader.
 - This reproduces the specific VS2002 `0x801CB724` trailer-load/branch stage. It does not yet establish the user-visible menu transition until tested in Dolphin 2609b. Emulator only; do not test this experimental path on real Triforce hardware.
+
+
+## 2026-11-29 — v13 JVS TEST → Triforce SYSTEM MENU: USER-CONFIRMED MILESTONE
+
+- **Functional result: PASS.** User tested `triforce-hello-v13` in Dolphin 2609b with Triforce Baseboard enabled and confirmed that pressing JVS TEST enters the Triforce SYSTEM MENU.
+- This is the first user-confirmed implementation of the TEST-button-to-System-Menu hand-off in the custom candidate. It closes the core TEST → SYSTEM MENU objective for this milestone.
+- Candidate source commit: `59fc27bc17c2fca0503a5503f9bf178bb7cec728`.
+- CI run #415 (run ID `46266270625`): build, DOL validation, four packager unit tests and artifact upload PASS. Artifact `triforce-hello-v13`, ID `15311822525`; ZIP SHA-256 `5c373732d81cb2c9e1c8d0bd551d70f5cde1b96fa721da57d47f0c5a605aec8e`.
+- v13 detects JVS TEST bit `0x80`, writes the 256-byte wake marker at `0x811FFF00`, publishes saved-region bounds, sets `0x800030E2=1`, reads the SegaBoot apploader header at DI offset `0x2440`, loads the secondary loader body from `0x3CE0` to `0x81300000`, then invalidates/synchronizes caches and branches to it.
+- This proves the custom DOL can invoke the Triforce GC-AM/SegaBoot path far enough to enter the SYSTEM MENU. It does not prove a complete title relaunch.
+- **Separate remaining issue:** after exiting the System Menu, the Triforce boot animation played, then Dolphin logged invalid media-board commands `0x26000000` and `0x0e000000`, followed by an instruction fetch from address zero (`SRR0=0`, `LR=0x81300818`). The stack points into the secondary loader at `0x81300000`. The failure is in the subsequent selected-title launch path, not the already successful TEST → SYSTEM MENU transition. Root cause remains open; DI key/state synchronization and the skipped original shutdown callbacks are hypotheses only.
+- Reusable implementation notes and boundaries are documented in [docs/TRIFORCE_TEST_BUTTON_HANDOFF.md](TRIFORCE_TEST_BUTTON_HANDOFF.md).
+- Test scope: Dolphin 2609b only. Real Triforce hardware has not been tested; this is not hardware certification.
