@@ -32,7 +32,7 @@ def main():
         f"FIRST 64 BYTES: {b[:64].hex(' ')}",
     ]
     strings = []
-    for m in re.finditer(rb"[ -~]{4,}\\x00", b):
+    for m in re.finditer(rb"[ -~]{4,}\x00", b):
         raw = m.group()[:-1]
         strings.append((m.start(), raw.decode("ascii", "replace")))
     lines += ["", f"NULL-TERMINATED ASCII STRINGS: {len(strings)}"]
