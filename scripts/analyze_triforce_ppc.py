@@ -156,6 +156,7 @@ def main():
     for high_addr, access_addr, kind in reset_direct_accesses[:80]:
         lines.append(f"0x{high_addr:08X} -> 0x{access_addr:08X} [{kind}]")
     instruction_by_address = {insn.address: insn for insn in all_instructions}
+    ordered_addresses = sorted(instruction_by_address)
     # Re-check the BI2 DebugMonitorSize branch at the VS2002 entrypoint.
     # 0x801C7F08 copies BI2+0x00 to low-memory 0x800030E8; the entrypoint tests 2/3.
     lines.append("")
@@ -164,7 +165,6 @@ def main():
         lines.append(f"TARGET 0x{target:08X}: " +
                      ("present as decoded DOL instruction" if target in instruction_by_address
                       else "not an instruction address in decoded DOL sections"))
-        ordered_addresses = sorted(instruction_by_address)
         if target in instruction_by_address:
             at = ordered_addresses.index(target)
             starts = [a for a in ordered_addresses[max(0, at - 256):at + 1]
@@ -202,7 +202,6 @@ def main():
         lines.append(f"ADDRESS CONSTRUCTION FOR 0x{target:08X}: " +
                      (", ".join(f"0x{a:08X}/0x{b:08X}" for a, b in refs[:40]) or "(none)"))
         for high_addr, low_addr in refs[:12]:
-            ordered_addresses = sorted(instruction_by_address)
             at = ordered_addresses.index(high_addr)
             lines.append(f"CONSTRUCTION CONTEXT for 0x{target:08X}:")
             for address in ordered_addresses[max(0, at - 4):at + 10]:
@@ -249,6 +248,35 @@ def main():
         for address in ordered_addresses[ordered_addresses.index(start):ordered_addresses.index(end) + 1]:
             insn = instruction_by_address[address]
             lines.append(f"0x{insn.address:08X}: {insn.mnemonic} {insn.op_str}")
+    lines.append("")
+    lines.append("GAME RESET / SAVE-REGION ROUTINES:")
+    reset_targets = (0x801C6598, 0x801CBA40, 0x801CB724, 0x801CB72C,
+                     0x801C7DAC, 0x801C7F08)
+    for target in reset_targets:
+        lines.append(f"TARGET 0x{target:08X}: " +
+                     ("present" if target in instruction_by_address else "not decoded"))
+        if target in instruction_by_address:
+            at = ordered_addresses.index(target)
+            starts = [a for a in ordered_addresses[max(0, at - 256):at + 1]
+                      if instruction_by_address[a].mnemonic == "stwu"
+                      and instruction_by_address[a].op_str.startswith("r1, -")]
+            start = starts[-1] if starts else ordered_addresses[max(0, at - 12)]
+            ends = [a for a in ordered_addresses[at:min(len(ordered_addresses), at + 800)]
+                    if instruction_by_address[a].mnemonic == "blr"]
+            end = ends[0] if ends else ordered_addresses[min(len(ordered_addresses) - 1, at + 120)]
+            lines.append(f"ROUTINE CONTEXT 0x{start:08X}..0x{end:08X}:")
+            for address in ordered_addresses[ordered_addresses.index(start):ordered_addresses.index(end) + 1]:
+                insn = instruction_by_address[address]
+                lines.append(f"0x{insn.address:08X}: {insn.mnemonic} {insn.op_str}")
+        refs = []
+        for insn in all_instructions:
+            if insn.mnemonic not in ("bl", "bla"):
+                continue
+            if any(op.type == PPC_OP_IMM and (op.imm & 0xFFFFFFFF) == target
+                   for op in insn.operands):
+                refs.append(insn.address)
+        lines.append("DIRECT CALLS: " +
+                     (", ".join(f"0x{x:08X}" for x in refs[:100]) or "(none)"))
     lines.append(f"DI MMIO REGISTER ADDRESS PAIRS: {len(di_register_pairs)}")
     for high_addr, low_addr, effective in di_register_pairs[:100]:
         lines.append(f"0x{high_addr:08X} + 0x{low_addr:08X} -> 0x{effective:08X}")
