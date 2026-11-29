@@ -9,6 +9,7 @@ import hashlib
 import math
 import re
 import struct
+import zlib
 from collections import Counter
 from pathlib import Path
 from capstone import Cs, CS_ARCH_PPC, CS_MODE_32, CS_MODE_BIG_ENDIAN
@@ -73,6 +74,8 @@ def main():
         f"FILE: {a.image.name}",
         f"SIZE: {len(raw):,} bytes (0x{len(raw):X})",
         f"SHA256: {hashlib.sha256(raw).hexdigest()}",
+        f"SHA1: {hashlib.sha1(raw).hexdigest()}",
+        f"CRC32: {zlib.crc32(raw) & 0xFFFFFFFF:08X}",
         f"FIRST 64 BYTES: {raw[:64].hex(' ')}",
     ]
     lines += ["", "RAW BYTE ENTROPY BY REGION (bits/byte):"]
