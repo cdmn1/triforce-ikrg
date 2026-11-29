@@ -28,7 +28,7 @@ jobs:
           make
           python3 scripts/validate_dol.py triforce-hello.dol
           mkdir -p dist
-          cp triforce-hello.dol dist/triforce-hello-v12.dol
+          cp triforce-hello.dol dist/triforce-hello-v14.dol
           sha256sum dist/triforce-hello-v12.dol
       - name: Upload temporary DOL for candidate construction
         uses: actions/upload-artifact@v4
