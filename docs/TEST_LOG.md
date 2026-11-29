@@ -593,3 +593,14 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - No DI command, decoder key, saved-region marker, apploader offset, or TEST detection behavior is changed from v15.
 - Build: v16 CI run pending. Functional test: pending user run in Dolphin 2609b with Triforce Baseboard enabled. Emulator only; do not test on real Triforce hardware.
 - Interpretation: the v15 failure makes the fixed top-of-MEM1 placement unsafe. The framebuffer-overlap explanation is a strong working hypothesis, not a proven diagnosis. v16 tests the same SDA hypothesis with safer storage.
+
+
+## 2026-11-29 — v16 BSS-backed wrapper regression confirmed
+
+- User-tested in Dolphin 2609b with Triforce Baseboard enabled: v16 produces the same garbled screen and freeze as v15 before the System Menu appears.
+- Dolphin reports: `ISI exception at 0x01000000`.
+- Moving the wrapper from the final MEM1 page into the DOL's BSS did not resolve the regression. Therefore, the v15 framebuffer/top-of-MEM1 collision theory is not a sufficient explanation and is no longer the leading diagnosis.
+- The v13 direct-call candidate remains the known-good TEST → SYSTEM MENU baseline. v15/v16 wrapper candidates are rejected for functional use.
+- Static inspection of the v16 DOL confirms its BSS begins at `0x80024D60` (size `0x25E60`); the callsite-to-wrapper and wrapper-to-OSReboot relative branch displacements are within PPC relative-branch range and decode to the intended addresses. This makes a simple out-of-range branch encoding error unlikely, but does not prove that the wrapper's runtime context or execution is valid.
+- Next experiment v17 simplifies the wrapper to a five-instruction tail-call stub. The patched callsite remains a BL to the stub, which sets SegaBoot's r2/r13 and then uses a non-linking branch to OSReboot. This preserves the original LR value (`0x81300388`) seen by OSReboot, unlike v15/v16 which introduced an additional BL and a wrapper return frame. The stub uses DOL BSS storage and changes no DI/key/read behavior.
+- v17 remains an experimental Dolphin-only candidate. Do not test on real Triforce hardware.
