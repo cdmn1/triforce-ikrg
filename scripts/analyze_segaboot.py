@@ -40,6 +40,16 @@ def main():
     fst, fst_size, fst_max = struct.unpack_from(">III", blob, 0x424)
     lines += [f"HEADER TITLE: {blob[0x20:0x40].split(bytes([0]),1)[0].decode('ascii','replace')}",
               f"DOL OFFSET: 0x{dol:X}", f"FST OFFSET/SIZE/MAX: 0x{fst:X}/0x{fst_size:X}/0x{fst_max:X}"]
+    if len(blob) >= 0x2460:
+        app = blob[0x2440:0x2460]
+        app_date = app[:16].split(bytes([0]), 1)[0].decode("ascii", "replace")
+        app_entry, app_code, app_trailer = struct.unpack_from(">III", app, 0x10)
+        lines += [f"APPLOADER DATE: {app_date}",
+                  f"APPLOADER ENTRY: 0x{app_entry:08X}",
+                  f"APPLOADER CODE SIZE: {app_code:,} bytes",
+                  f"APPLOADER TRAILER SIZE: {app_trailer:,} bytes",
+                  f"APPLOADER TOTAL BODY: {app_code + app_trailer:,} bytes",
+                  f"APPLOADER END OFFSET: 0x{0x2460 + app_code + app_trailer:X}"]
     if dol + 0x100 > len(blob):
         raise SystemExit("DOL header outside image")
     dh = blob[dol:dol+0x100]
