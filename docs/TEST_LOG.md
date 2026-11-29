@@ -473,3 +473,13 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - Dolphin's Triforce IPL boot path runs FirmwareMap(true); the normal game apploader path later runs FirmwareMap(false). The saved-region marker can re-enable firmware mapping on the next 0x2440 read. This explains the firmware re-entry path used by System Menu ENTER GAME TEST.
 - The IPL is independently confirmed by the known Triforce checksum pair (CRC32 D1883221, SHA-1 c3cb7227e4dbc2af861e76d00cb59726105a2e4c), and the exact Dolphin descrambler reveals GCAM BOOTROM v0.2.
 - Static evidence: saved-region helper analysis run #151, https://github.com/cdmn1/triforce-ikrg/actions/runs/46215317918; IPL hash run #150, https://github.com/cdmn1/triforce-ikrg/actions/runs/46215213129; BI2/debug routine runs #146-#149, https://github.com/cdmn1/triforce-ikrg/actions/runs/46214962025 and https://github.com/cdmn1/triforce-ikrg/actions/runs/46215097381.
+
+
+## 2026-11-29 — CApp boot-config restoration closes ENTER GAME TEST loop
+
+- SegaBoot startup routine at 0x8000B5F8 calls 0x80013754 with a 256-byte stack buffer.
+- 0x80013754 clears the buffer, calls 0x80052C9C to retrieve the preserved-region start/end pointers, and copies 0x100 bytes from the saved region into the buffer when the interval is valid.
+- Startup passes that buffer as the second argument to the CApp constructor at 0x8000C4C4.
+- The constructor reads the first word from the buffer at 0x8000C76C. If it equals 1, it writes 1 to CApp+0x2C4; otherwise it writes 0. This is the same CApp mode flag set by the ENTER GAME TEST action.
+- Therefore the saved-region marker has two linked roles: it triggers the AMMediaboard firmware remap on the DI read at 0x2440, and after SegaBoot reloads it is restored as CApp boot configuration, causing the System Menu to resume the ENTER GAME TEST launch.
+- Evidence: SegaBoot constructor/boot-config run #155, https://github.com/cdmn1/triforce-ikrg/actions/runs/46215699852; the updated per-word DOL disassembly run #156 will provide full routine windows.
