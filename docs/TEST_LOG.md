@@ -440,7 +440,7 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - Raw DI command 0x2A at 0x8130904C is distinct from GC-AM Inquiry/Read.
 
 
-## 2026-11-28 — VS2002 apploader and OS boot callback boundary
+## 2026-11-28 — VS2002 apploader and OS boot callback boundary (superseded by 2026-11-29 correction)
 
 - Game apploader header: date 2001/12/07, entry 0x81200194, code size 0x1554, trailer 0xFEC8; body loaded at 0x81200000.
 - Entry returns init 0x812001BC, main 0x8120049C, close 0x81200D40. Main parses FST/DOL sections and sets low-memory boot fields.
@@ -449,3 +449,16 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - 0x7FE0ACD0 is outside the supplied game and SegaBoot DOLs. Exact boot-mode callback tracing requires IPL_TRI.bin or an equivalent Triforce OS firmware/memory dump.
 - No further Dolphin menu test is required; the end-to-end menu behavior is already user-confirmed.
 - Evidence: run #138 artifact 15284239740.
+
+
+## 2026-11-29 — Corrected VS2002 debug-monitor branch and Triforce IPL
+
+- Supersedes the earlier claim that 0x800000F4 was an OSExecParams pointer and that the DOL called an external OS callback at 0x7FE0ACD0.
+- 0x800000F4 points to BI2. Startup routine 0x801C7F08 copies BI2 DebugMonitorSize at +0x00 into low-memory 0x800030E8. The entrypoint at 0x80003140 tests that low-memory value; values 2/3 call the DOL-local routine 0x801EABD0.
+- The lis/addi pair at 0x800031C0/0x800031C4 computes 0x801EABD0. The routine saves processor context to 0x805652F8, calls 0x801EAD10 to capture segment registers/BATs/SPR state, then 0x801EB440 installs MetroTRK exception-handler configurations. Embedded strings identify GDEV and AMC DDH hardware.
+- Supplied VS2002 BI2 (GCM offset 0x440): DebugMonitorSize=0, DebugFlag=0, TotalDisc=1, LongFileNameSupport=1. The debug-monitor branch is inactive for this image.
+- 0x7FE0ACD0 is a separate IPL ROM address. MAME's Triforce map places the 2 MiB IPL at 0x7FE00000, so the address corresponds to file offset 0xACD0. The descrambled code there is a string/path-matching helper, not the game entrypoint target.
+- IPL_TRI.bin is in the same private release as segaboot.gcm. Verified: 2,097,152 bytes; SHA-256 01bbee75b0dbbd615263850f9a0534e4aa73c00346fa93a5ea6aef578f906132; SHA-1 c3cb7227e4dbc2af861e76d00cb59726105a2e4c; CRC32 D1883221. These SHA-1/CRC32 values match the known Triforce IPL reference.
+- Dolphin CEXIIPL::Descrambler applied to file+0x100 for 0x1AFE00 bytes produces coherent PowerPC code and strings including GCAM BOOTROM v0.2 and media-board boot diagnostics.
+- The System Menu ENTER GAME TEST route remains the separate saved-region marker and media-board apploader reload chain already traced and user-confirmed. Do not conflate it with this dormant debug-monitor path.
+- Evidence: IPL runs #144-#145, https://github.com/cdmn1/triforce-ikrg/actions/runs/46214600420 and https://github.com/cdmn1/triforce-ikrg/actions/runs/46214755063; DOL target/routine runs #146-#149, https://github.com/cdmn1/triforce-ikrg/actions/runs/46214962025 and https://github.com/cdmn1/triforce-ikrg/actions/runs/46215097381; BI2 report #147, https://github.com/cdmn1/triforce-ikrg/actions/runs/46215021616; IPL checksum run #150, https://github.com/cdmn1/triforce-ikrg/actions/runs/46215213129.
