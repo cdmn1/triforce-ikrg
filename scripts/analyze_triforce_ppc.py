@@ -228,6 +228,27 @@ def main():
                     insn = instruction_by_address[address]
                     lines.append(f"0x{insn.address:08X}: {insn.mnemonic} {insn.op_str}")
     lines.append("")
+    lines.append("")
+    lines.append("SAVE-REGION / STARTUP HELPER ROUTINES:")
+    for target in (0x801CBcb8, 0x801CB8E4, 0x801CB8F0, 0x801C7BE4,
+                   0x801C7D4C, 0x801C7D74, 0x801C9400, 0x801C9408):
+        lines.append(f"TARGET 0x{target:08X}: " +
+                     ("present" if target in instruction_by_address else "not decoded"))
+        if target not in instruction_by_address:
+            continue
+        ordered_addresses = sorted(instruction_by_address)
+        at = ordered_addresses.index(target)
+        starts = [a for a in ordered_addresses[max(0, at - 256):at + 1]
+                  if instruction_by_address[a].mnemonic == "stwu"
+                  and instruction_by_address[a].op_str.startswith("r1, -")]
+        start = starts[-1] if starts else ordered_addresses[max(0, at - 12)]
+        ends = [a for a in ordered_addresses[at:min(len(ordered_addresses), at + 500)]
+                if instruction_by_address[a].mnemonic == "blr"]
+        end = ends[0] if ends else ordered_addresses[min(len(ordered_addresses) - 1, at + 100)]
+        lines.append(f"ROUTINE CONTEXT 0x{start:08X}..0x{end:08X}:")
+        for address in ordered_addresses[ordered_addresses.index(start):ordered_addresses.index(end) + 1]:
+            insn = instruction_by_address[address]
+            lines.append(f"0x{insn.address:08X}: {insn.mnemonic} {insn.op_str}")
     lines.append(f"DI MMIO REGISTER ADDRESS PAIRS: {len(di_register_pairs)}")
     for high_addr, low_addr, effective in di_register_pairs[:100]:
         lines.append(f"0x{high_addr:08X} + 0x{low_addr:08X} -> 0x{effective:08X}")
