@@ -39,6 +39,19 @@ def main():
     lines += ["", f"NULL-TERMINATED ASCII STRINGS: {len(strings)}"]
     for off, s in strings[:2500]:
         lines.append(f"file+0x{off:X}: {s[:200]}")
+    # The unresolved external callback is 0x7FE0ACD0. If the IPL is mapped
+    # at 0x7FE00000, this is file offset 0xACD0; inspect that exact location
+    # directly rather than relying on coarse block-start disassembly.
+    target_offset = 0xACD0
+    lines += ["", "CALLBACK ADDRESS WINDOW (mapping hypothesis: 0x7FE00000 -> file+0):"]
+    for start in (0, 0x100, 0x1000, target_offset - 0x40, target_offset, target_offset + 0x40):
+        if 0 <= start < len(b):
+            lines.append(f"file+0x{start:06X}: {b[start:start+0x80].hex(' ')}")
+    if target_offset + 0x100 <= len(b):
+        lines += ["", "PPC DISASSEMBLY AT HYPOTHETICAL VA 0x7FE0ACD0:"]
+        window = b[target_offset:target_offset+0x100]
+        for x in md.disasm(window, 0x7FE0ACD0):
+            lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str}")
     # Big-endian aligned words that resemble known boot callback/system addresses.
     lines += ["", "ALIGNED BIG-ENDIAN CONSTANT HITS:"]
     for value in INTERESTING:
