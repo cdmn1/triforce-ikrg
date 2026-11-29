@@ -139,6 +139,25 @@ def main():
     for target in starts[:200]:
         callers=[site for site,dest in calls if dest==target]
         lines.append(f"0x{target:08X}: " + (", ".join(f"0x{x:08X}" for x in callers[:40]) or "(no direct BL callers)"))
+    # Explicit menu boot-config and saved-region handoff routine windows.
+    lines += ["", "EXPLICIT BOOT-CONFIG / SAVE-REGION ROUTINES:"]
+    explicit_targets = (0x8000C4C4, 0x8000C050, 0x8000BB50, 0x8001365C,
+                        0x80052950, 0x80052DEC, 0x8000B484)
+    for target in explicit_targets:
+        lines.append(f"TARGET 0x{target:08X}: " +
+                     ("present" if target in byaddr else "not decoded"))
+        if target not in byaddr:
+            continue
+        ix = ordered.index(target)
+        end_ix = min(len(insns), ix + 320)
+        for j in range(ix, end_ix):
+            x = insns[j]
+            lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str}")
+            if j > ix and x.mnemonic == "blr":
+                break
+        callers = [site for site,dest in calls if dest == target]
+        lines.append("DIRECT CALLERS: " +
+                     (", ".join(f"0x{x:08X}" for x in callers[:80]) or "(none)"))
     args.output.parent.mkdir(parents=True,exist_ok=True)
     args.output.write_text("\n".join(lines)+"\n",encoding="utf-8")
     print("\n".join(lines))
