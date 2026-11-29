@@ -444,6 +444,48 @@ def main():
         app_lines.append(chr(10)+"DIRECT CALL TARGETS:")
         for target,count in call_targets.most_common():
             app_lines.append(f"0x{target:08X}: {count}")
+        app_byaddr={x.address:x for x in app_ins}
+        for center, before, after, label in (
+            (0x81300384, 20, 20, "ORIGINAL OSReboot CALLSITE"),
+            (0x81300604, 0, 180, "OSReboot ENTRY BODY"),
+        ):
+            app_lines.append(chr(10)+label+f" @ 0x{center:08X}")
+            for address in range(center-before*4, center+(after+1)*4, 4):
+                x=app_byaddr.get(address)
+                if x is not None:
+                    app_lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str}")
+        branch_targets=set()
+        for x in app_ins:
+            if x.mnemonic in ("b","ba","bl","bla","bc","bcl") and x.operands and x.operands[0].type==PPC_OP_IMM:
+                branch_targets.add(x.operands[0].imm & 0xFFFFFFFF)
+        padding_words={0x00000000,0xFFFFFFFF}
+        caves=[]
+        run_start=None
+        run_words=[]
+        for pos in range(0,len(app_bytes)-3,4):
+            word=struct.unpack_from(">I",app_bytes,pos)[0]
+            if word in padding_words:
+                if run_start is None:
+                    run_start=pos
+                    run_words=[]
+                run_words.append(word)
+            else:
+                if len(run_words)>=8:
+                    lo=0x81300000+run_start
+                    hi=0x81300000+pos
+                    refs=sorted(t for t in branch_targets if lo<=t<hi)
+                    caves.append((lo,hi,len(run_words),refs))
+                run_start=None
+                run_words=[]
+        if len(run_words)>=8:
+            lo=0x81300000+run_start
+            hi=0x81300000+len(app_bytes)
+            refs=sorted(t for t in branch_targets if lo<=t<hi)
+            caves.append((lo,hi,len(run_words),refs))
+        app_lines.append(chr(10)+f"ZERO/0xFFFFFFFF PADDING CANDIDATES (>=32 bytes): {len(caves)}")
+        for lo,hi,count,refs in caves:
+            app_lines.append(f"0x{lo:08X}-0x{hi:08X} ({count*4} bytes); direct branch refs: "+
+                             (", ".join(f"0x{x:08X}" for x in refs) if refs else "none found"))
         app_lines.append(chr(10)+"HEADER/BOOT/DI CONSTANT REFERENCES:")
         for value in (0x812002A4,0x812FDFF0,0x812FDFEC,0x811FFF00,0x81300000,0xCC006000,0xCC006014,0xCC006018,0xCC00601C,0x800000F4,0x80003100,0x00002440,0x00002460):
             needle=struct.pack(">I",value)
