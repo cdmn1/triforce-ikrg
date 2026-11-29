@@ -112,9 +112,19 @@ v15 patches that one call through a wrapper at `0x817FF000`. The wrapper saves t
 This is a targeted SDA-context experiment, not a complete implementation of the original reset manager. No DI command, key, read offset, or menu-entry behavior is otherwise changed. v15 built successfully in CI, but the user-tested Dolphin result was a regression: the screen became garbled and froze before System Menu entry, with repeated ISI exceptions at `0x01000000`. The wrapper occupied `0x817FF000`, the final MEM1 page, without reserving it from framebuffer/runtime allocations. A framebuffer or heap collision is a plausible explanation, but is not confirmed. Do not test on real Triforce hardware.
 ### v16 BSS-backed wrapper experiment
 
-v16 retains the v15 SDA-context experiment but moves the 64-byte wrapper from the fixed address `0x817FF000` into a 32-byte-aligned static array in the DOL's own BSS. The wrapper address is read at runtime and used to calculate the PPC relative branch from the SegaBoot callsite and the wrapper's call to `OSReboot`. This avoids assuming that the final MEM1 page is free; the video framebuffer and other runtime allocations may occupy high MEM1.
+v16 retained the v15 SDA-context experiment but moved the 64-byte wrapper from the fixed address `0x817FF000` into a 32-byte-aligned static array in the DOL's own BSS. It calculated the PPC relative branches from the runtime BSS address. The user tested v16 in Dolphin 2609b with Triforce Baseboard enabled; it produced the same garbled screen/freeze and `ISI exception at 0x01000000` as v15, before System Menu entry.
 
-The v15 screen corruption makes a memory collision a credible explanation, but the exact cause of the `0x01000000` ISI has not been proven. v16 changes only wrapper storage and the corresponding branch/cache addresses; DI commands, keys, marker, apploader reads, and SDA values are unchanged. v16 CI and Dolphin functional results are pending. Dolphin 2609b with Triforce Baseboard only; do not test on real hardware.
+The v16 DOL's BSS begins at `0x80024D60` (size `0x25E60`). Static decoding confirms the two relative branches target the intended BSS stub and `0x81300604`, and both displacements fit the PPC relative-branch range. This makes an out-of-range branch calculation unlikely. The v15 framebuffer-collision explanation is therefore not sufficient: relocating the stub to BSS did not fix the regression. The precise failure point remains unknown. v15 and v16 are rejected; v13 remains the known-good menu-entry candidate.
+
+### v17 LR-preserving SDA tail-call experiment
+
+v17 keeps the BSS-backed storage but replaces the 16-instruction save/call/restore wrapper with a five-instruction tail-call stub:
+
+1. The patched SegaBoot callsite remains a `BL` to the stub, so LR is set to the original return address `0x81300388`.
+2. The stub sets `r2=0x81317FA0` and `r13=0x81317FE0`.
+3. The stub branches to `OSReboot` without linking, preserving the original LR rather than creating a second return address inside the wrapper.
+
+This more closely preserves the original direct-call semantics and avoids introducing a wrapper stack frame or a second link operation. It changes no DI commands, decoder keys, read offsets, saved-region markers, or JVS input handling. The BSS stub remains experimental; it is not assumed to fix the issue until tested. Dolphin 2609b with Triforce Baseboard only; do not test on real Triforce hardware.
 
 ## Reuse guidance for future projects
 
