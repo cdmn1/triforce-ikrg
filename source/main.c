@@ -6,9 +6,27 @@
 static void *xfb;
 static GXRModeObj *rmode;
 
-#define TRIFORCE_RESET_FLAG ((volatile u32 *)0x811FFF00)
 #define JVS_TEST_BIT 0x80
+#define DI_BASE ((volatile u32 *)0xCC006000)
+#define DI_STATUS       0
+#define DI_COVER        1
+#define DI_COMMAND_0    2
+#define DI_COMMAND_1    3
+#define DI_COMMAND_2    4
+#define DI_DMA_ADDRESS  5
+#define DI_DMA_LENGTH   6
+#define DI_CONTROL      7
 
+#define TRIFORCE_DI_READ 0xA8u
+#define TRIFORCE_DI_SEED 1u
+#define TRIFORCE_RESET_FLAG ((volatile u32 *)0x811FFF00)
+#define SAVE_REGION_START ((volatile u32 *)0x812FDFF0)
+#define SAVE_REGION_END   ((volatile u32 *)0x812FDFEC)
+#define APploader_HEADER_OFFSET 0x2440u
+#define APploader_BODY_ADDRESS 0x81300000u
+#define APploader_MAX_BODY 0x00100000u
+
+static u8 apploader_header[0x20] __attribute__((aligned(32)));
 static u32 si_out[32] __attribute__((aligned(32)));
 static u32 si_in[32] __attribute__((aligned(32)));
 
@@ -26,7 +44,6 @@ static int baseboard_jvs_transfer(const u8 *frame, u8 frame_length)
     out[3] = frame_length;
     memcpy(out + 4, frame, frame_length);
 
-    // Channel 0 is the Triforce baseboard when configured in Dolphin.
     for (int attempt = 0; attempt < 120; ++attempt)
     {
         if (SI_Transfer(SI_CHAN0, si_out, 128, si_in, 128, NULL, 0))
@@ -65,17 +82,13 @@ static int unescape_jvs(const u8 *src, unsigned src_length, u8 *dst, unsigned ds
 
 static int read_jvs_switches(u8 *system_inputs, u8 *player1_switch0, u8 *player1_switch1)
 {
-    const u8 switch_input_frame[] = {
-        0xE0, 0x01, 0x04, 0x20, 0x01, 0x02, 0x28
-    };
+    const u8 frame[] = {0xE0, 0x01, 0x04, 0x20, 0x01, 0x02, 0x28};
     u8 decoded[32];
 
-    if (!baseboard_jvs_transfer(switch_input_frame, sizeof(switch_input_frame)))
+    if (!baseboard_jvs_transfer(frame, sizeof(frame)))
         return 0;
 
     const u8 *response = (const u8 *)si_in;
-
-    // GC-AM response: status, data length, JVS command, JVS byte count, JVS frame.
     if (response[0] != 0x01 || response[2] != 0x40 || response[3] < 9)
         return 0;
     if (response[4] != 0xE0)
@@ -86,7 +99,6 @@ static int read_jvs_switches(u8 *system_inputs, u8 *player1_switch0, u8 *player1
     if (decoded_length < 8)
         return 0;
 
-    // JVS response: node, length, status, report, system inputs, P1 bytes, checksum.
     if (decoded[0] != 0x00 || decoded[2] != 0x01 || decoded[3] != 0x01)
         return 0;
     if (decoded[1] + 2 != decoded_length)
@@ -102,6 +114,124 @@ static int read_jvs_switches(u8 *system_inputs, u8 *player1_switch0, u8 *player1
     *player1_switch0 = decoded[5];
     *player1_switch1 = decoded[6];
     return 1;
+}
+
+static u32 read_be32(const u8 *p)
+{
+    return ((u32)p[0] << 24) | ((u32)p[1] << 16) |
+           ((u32)p[2] << 8) | (u32)p[3];
+}
+
+static int triforce_di_read(u32 offset, u32 length, void *buffer,
+                            u32 key_a, u32 key_b, u32 key_c, u32 *status_out)
+{
+    volatile u32 *di = DI_BASE;
+
+    if ((offset & 3u) != 0 || length == 0 || (length & 31u) != 0)
+        return 0;
+
+    DCInvalidateRange(buffer, length);
+    di[DI_COVER] = di[DI_COVER];
+
+    // This is the same read-only GC-AM command used by the user-tested v08
+    // firmware-map probe. Seed 1 is odd and leaves the three decoder keys
+    // unchanged between the header read and the secondary-apploader read.
+    di[DI_COMMAND_0] = ((TRIFORCE_DI_SEED << 16) | TRIFORCE_DI_READ) ^ key_a;
+    di[DI_COMMAND_1] = (offset >> 2) ^ key_b;
+    di[DI_COMMAND_2] = length ^ key_c;
+    di[DI_DMA_ADDRESS] = (u32)buffer;
+    di[DI_DMA_LENGTH] = length;
+
+    __asm__ volatile("sync" ::: "memory");
+    di[DI_CONTROL] = 0x7;
+    __asm__ volatile("sync" ::: "memory");
+
+    int completed = 0;
+    for (int frame = 0; frame < 180; ++frame)
+    {
+        if ((di[DI_CONTROL] & 1u) == 0)
+        {
+            completed = 1;
+            break;
+        }
+        VIDEO_WaitVSync();
+    }
+
+    DCInvalidateRange(buffer, length);
+    if (status_out != NULL)
+        *status_out = di[DI_STATUS];
+    return completed;
+}
+
+static void enter_triforce_system_menu(void)
+{
+    const u32 key_a = *(volatile u32 *)0x80000000;
+    const u32 key_b = *(volatile u32 *)0x80000004;
+    const u32 key_c = *(volatile u32 *)0x80000008;
+
+    printf("\x1b[22;0HPreparing GC-AM firmware hand-off...");
+    VIDEO_Flush();
+
+    // Reproduce the wake marker and saved-region metadata published by the
+    // known-good VS2002 reset path before its DI read at 0x2440.
+    memset((void *)0x811FFF00, 0, 0x100);
+    *TRIFORCE_RESET_FLAG = 1;
+    *SAVE_REGION_START = 0x811FFF00;
+    *SAVE_REGION_END = 0x81200000;
+    *(volatile u8 *)0x800030E2 = 1;
+    DCFlushRange((void *)0x811FFF00, 0x100);
+    DCFlushRange((void *)0x812FDFEC, 8);
+    DCFlushRange((void *)0x800030E0, 32);
+    __asm__ volatile("sync" ::: "memory");
+
+    // The first read at 0x2440 activates Dolphin's SegaBoot firmware map and
+    // retrieves the SegaBoot apploader header.
+    memset(apploader_header, 0xA5, sizeof(apploader_header));
+    u32 header_status = 0;
+    if (!triforce_di_read(APploader_HEADER_OFFSET, sizeof(apploader_header),
+                          apploader_header, key_a, key_b, key_c, &header_status))
+    {
+        printf("\x1b[22;0HGC-AM header read failed (DI status %08X)", header_status);
+        while (1) VIDEO_WaitVSync();
+    }
+
+    const u32 code_size = read_be32(apploader_header + 0x14);
+    const u32 trailer_size = read_be32(apploader_header + 0x18);
+    const u32 body_offset = APploader_HEADER_OFFSET + 0x20 + code_size;
+    const u32 body_length = (trailer_size + 31u) & ~31u;
+
+    printf("\x1b[22;0HSegaBoot app: code %08X trailer %08X", code_size, trailer_size);
+    VIDEO_Flush();
+
+    if (trailer_size == 0 || body_length > APploader_MAX_BODY ||
+        body_offset < APploader_HEADER_OFFSET || body_offset + body_length < body_offset)
+    {
+        printf("\x1b[22;0HInvalid SegaBoot apploader bounds");
+        while (1) VIDEO_WaitVSync();
+    }
+
+    // VS2002's 0x801CB724 loader reads the aligned trailer from
+    // 0x2440 + 0x20 + code_size to 0x81300000, then branches to that code.
+    u32 body_status = 0;
+    void *const apploader_body = (void *)APploader_BODY_ADDRESS;
+    if (!triforce_di_read(body_offset, body_length, apploader_body,
+                          key_a, key_b, key_c, &body_status))
+    {
+        printf("\x1b[22;0HGC-AM app read failed (DI status %08X)", body_status);
+        while (1) VIDEO_WaitVSync();
+    }
+
+    DCFlushRange(apploader_body, body_length);
+    ICInvalidateRange(apploader_body, body_length);
+    __asm__ volatile("sync\nisync" ::: "memory");
+
+    // The SegaBoot secondary apploader performs the GC-AM OSReboot and
+    // returns control through the normal Triforce System Menu boot path.
+    typedef void (*ApploaderEntry)(void);
+    ((ApploaderEntry)APploader_BODY_ADDRESS)();
+
+    printf("\x1b[22;0HSegaBoot apploader returned unexpectedly");
+    while (1) VIDEO_WaitVSync();
 }
 
 int main(int argc, char **argv)
@@ -130,58 +260,46 @@ int main(int argc, char **argv)
         VIDEO_WaitVSync();
 
     printf("\x1b[2J");
-    printf("\x1b[2;0HTRIFORCE TEST -> SYSTEM MENU v12");
+    printf("\x1b[2;0HTRIFORCE TEST -> SYSTEM MENU v13");
     printf("\x1b[3;0H--------------------------------------");
-    printf("\x1b[5;0HThis probe polls the Triforce baseboard SI/JVS path.");
-    printf("\x1b[6;0HTEST requests Triforce firmware re-entry.");
+    printf("\x1b[5;0HTEST uses the GC-AM SegaBoot apploader hand-off.");
+    printf("\x1b[6;0HNo generic SYS_ResetSystem call is used.");
     printf("\x1b[8;0HInitializing JVS node address...");
 
-    // JVS broadcast SetAddress: assign node 1 to the baseboard I/O board.
     const u8 set_address_frame[] = {0xE0, 0xFF, 0x03, 0xF1, 0x01, 0xF4};
     const int address_sent = baseboard_jvs_transfer(set_address_frame,
                                                     sizeof(set_address_frame));
-
-    // Prime the two-buffer GC-AM response queue, then begin reading SwitchInput.
-    const u8 switch_input_frame[] = {0xE0, 0x01, 0x04, 0x20, 0x01, 0x02, 0x28};
-    baseboard_jvs_transfer(switch_input_frame, sizeof(switch_input_frame));
-    baseboard_jvs_transfer(switch_input_frame, sizeof(switch_input_frame));
+    const u8 switch_frame[] = {0xE0, 0x01, 0x04, 0x20, 0x01, 0x02, 0x28};
+    baseboard_jvs_transfer(switch_frame, sizeof(switch_frame));
+    baseboard_jvs_transfer(switch_frame, sizeof(switch_frame));
 
     printf("\x1b[8;0HSetAddress transfer: %s", address_sent ? "sent" : "FAILED");
-    printf("\x1b[10;0HPress the mapped Test and Service buttons.");
-    printf("\x1b[11;0HExpected: Test sets SYSTEM bit 7 (0x80).");
-    printf("\x1b[12;0HExpected: Service sets P1 switch bit 6 (0x40).");
-    printf("\x1b[13;0HSYSTEM TEST bit 0x80 requests cold reset (Dolphin only).");
+    printf("\x1b[10;0HPress the mapped Triforce TEST button.");
+    printf("\x1b[11;0HEXPECTED: GC-AM reboot -> SegaBoot SYSTEM MENU.");
+    printf("\x1b[13;0HJVS TEST input: system byte bit 0x80.");
 
     u8 system_inputs = 0;
     u8 player1_switch0 = 0;
     u8 player1_switch1 = 0;
-    int valid = 0;
 
     while (1)
     {
-        valid = read_jvs_switches(&system_inputs, &player1_switch0, &player1_switch1);
-
-        printf("\x1b[15;0HJVS SwitchInput response: %-12s", valid ? "PASS" : "WAIT/NO DATA");
+        const int valid = read_jvs_switches(&system_inputs,
+                                            &player1_switch0,
+                                            &player1_switch1);
+        printf("\x1b[15;0HJVS SwitchInput: %-12s", valid ? "PASS" : "WAIT/NO DATA");
         printf("\x1b[17;0HSYSTEM INPUT: 0x%02X   TEST: %s",
-               system_inputs, (system_inputs & 0x80) ? "PRESSED" : "released");
-        printf("\x1b[18;0HP1 SWITCH 0: 0x%02X   SERVICE: %s",
-               player1_switch0, (player1_switch0 & 0x40) ? "PRESSED" : "released");
+               system_inputs, (system_inputs & JVS_TEST_BIT) ? "PRESSED" : "released");
+        printf("\x1b[18;0HP1 SWITCH 0: 0x%02X", player1_switch0);
         printf("\x1b[19;0HP1 SWITCH 1: 0x%02X", player1_switch1);
-        printf("\x1b[20;0HTEST action: %s",
-               (system_inputs & JVS_TEST_BIT) ? "SYSTEM MENU" : "waiting");
 
         if (valid && (system_inputs & JVS_TEST_BIT))
         {
-            printf("\x1b[22;0HTEST DETECTED - ENTERING SYSTEM MENU");
-            *TRIFORCE_RESET_FLAG = 1;
-            DCFlushRange((void *)TRIFORCE_RESET_FLAG, sizeof(u32));
-            __asm__ volatile("sync" ::: "memory");
-            VIDEO_WaitVSync();
-            SYS_ResetSystem(SYS_RESTART, 0, TRUE);
-            printf("\x1b[22;0HSYS_ResetSystem RETURNED");
-            while (1)
-                VIDEO_WaitVSync();
+            printf("\x1b[21;0HTEST DETECTED - LOADING SEGABOOT...");
+            VIDEO_Flush();
+            enter_triforce_system_menu();
         }
+
         VIDEO_WaitVSync();
     }
 
