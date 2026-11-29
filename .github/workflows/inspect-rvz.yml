@@ -28,13 +28,13 @@ jobs:
           make
           python3 scripts/validate_dol.py triforce-hello.dol
           mkdir -p dist
-          cp triforce-hello.dol dist/triforce-hello-v01.dol
-          sha256sum dist/triforce-hello-v01.dol
+          cp triforce-hello.dol dist/triforce-hello-v12.dol
+          sha256sum dist/triforce-hello-v12.dol
       - name: Upload temporary DOL for candidate construction
         uses: actions/upload-artifact@v4
         with:
           name: triforce-hello-candidate-dol
-          path: dist/triforce-hello-v01.dol
+          path: dist/triforce-hello-v12.dol
           if-no-files-found: error
 
   inspect:
@@ -265,17 +265,17 @@ jobs:
           set -euo pipefail
           python3 scripts/replace_gcm_dol.py \
             "$RUNNER_TEMP/triforce-inspect/source.iso" \
-            "$RUNNER_TEMP/triforce-inspect/dol/triforce-hello-v01.dol" \
+            "$RUNNER_TEMP/triforce-inspect/dol/triforce-hello-v12.dol" \
             "$RUNNER_TEMP/triforce-inspect/candidate-homebrew.iso"
           python3 scripts/package_triforce_netboot.py \
             "$RUNNER_TEMP/triforce-inspect/candidate-homebrew.iso" \
-            "$RUNNER_TEMP/triforce-inspect/triforce-hello-v01.bin"
+            "$RUNNER_TEMP/triforce-inspect/triforce-hello-v12.bin"
           stat -c 'Experimental NetDIMM payload size: %s bytes' \
-            "$RUNNER_TEMP/triforce-inspect/triforce-hello-v01.bin"
-          sha256sum "$RUNNER_TEMP/triforce-inspect/triforce-hello-v01.bin"
+            "$RUNNER_TEMP/triforce-inspect/triforce-hello-v12.bin"
+          sha256sum "$RUNNER_TEMP/triforce-inspect/triforce-hello-v12.bin"
           echo "Candidate ISO and BIN remain only in ephemeral runner storage; no game image artifact will be uploaded."
           rm -f "$RUNNER_TEMP/triforce-inspect/candidate-homebrew.iso" \
-            "$RUNNER_TEMP/triforce-inspect/triforce-hello-v01.bin"
+            "$RUNNER_TEMP/triforce-inspect/triforce-hello-v12.bin"
 
       - name: Remove temporary game image
         if: always()
