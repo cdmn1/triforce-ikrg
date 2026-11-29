@@ -145,8 +145,10 @@ def main():
         lines.append(f"0x{target:08X}: " + (", ".join(f"0x{x:08X}" for x in callers[:40]) or "(no direct BL callers)"))
     # Explicit menu boot-config and saved-region handoff routine windows.
     lines += ["", "EXPLICIT BOOT-CONFIG / SAVE-REGION ROUTINES:"]
-    explicit_targets = (0x8000C4C4, 0x8000C050, 0x8000BB50, 0x8001365C,
-                        0x80052950, 0x80052DEC, 0x8000B484)
+    explicit_targets = (0x8000C4C4, 0x8000C458, 0x8000C050, 0x8000BFF4,
+                        0x8000BB50, 0x8001365C, 0x80052950, 0x80052DEC,
+                        0x8000B484, 0x8000EE7C, 0x8000F2B4, 0x8000F050,
+                        0x8000E934, 0x8001C2E8, 0x8001C408)
     for target in explicit_targets:
         lines.append(f"TARGET 0x{target:08X}: " +
                      ("present" if target in byaddr else "not decoded"))
