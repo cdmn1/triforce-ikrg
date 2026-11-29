@@ -224,7 +224,7 @@ Record exact artifact version, toolchain/container tag, emulator version or hard
 - Firmware keyword scan found 88 relevant strings, including SYSTEM MENU at `0x8006C7C0` and ENTER GAME TEST at `0x8006C8D0`.
 - Initial PPC analysis decoded 1,021 instructions but found no direct address-construction references to those strings. This is a useful first inventory, not yet a launch-path trace.
 - Firmware and game payloads were not included in the artifact. Only metadata and disassembly reports were uploaded.
-- Next: improve SegaBoot PPC code/data analysis and trace ENTER GAME TEST through its media-board launch command. The resulting launch behavior is already user-confirmed in Dolphin; only the low-level implementation remains to be reconstructed.
+- Next: improve SegaBoot PPC code/data analysis and trace ENTER GAME TEST through its media-board launch command. The low-level implementation is now reconstructed; the final visible launch behavior still needs one Dolphin observation.
 
 
 ## 2026-11-28 — Virtua Striker 2002 save-region registration identified
@@ -260,7 +260,7 @@ Record exact artifact version, toolchain/container tag, emulator version or hard
 - CApp method 0x8000C050 receives action 3, clears the active menu child, sets outer flag 0x2C4=1, and returns -1. EXIT follows the normal/previous-menu path.
 - This closes the special menu selection dispatch through CTestMain -> CTest -> CLogo. The remaining unresolved part is the outer main-loop handling of flag 0x2C4 and the exact media-board/restart call that relaunches the loaded game. CApp method 0x8000C2B0 calls helper 0x8006BB08; include this helper in the next focused trace.
 - CI trace: run #105, run ID 46192476861, metadata-only artifact ID 15282526803. No firmware payload included.
-- No user test or screenshot is required; the end-to-end Dolphin menu result is already confirmed.
+- One Dolphin observation is still required to confirm whether the restored CApp state enters the VS2002 GAME TEST MENU directly or returns to a System Test menu state.
 
 
 
@@ -326,7 +326,7 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - 0x8000BB50 clears a 0x100-byte buffer and writes its first word from CApp +0x2C4, so ENTER GAME TEST produces marker word 1.
 - The caller invokes 0x8001365C(1, buffer). This routine copies the 0x100-byte buffer to 0x811FFF00, uses end address 0x81200000, calls 0x80052C90(start,end), then calls 0x80052DEC(0,0,0).
 - 0x80052C90 is the saved-region setter. 0x80052DEC is not a direct OSResetSystem wrapper; its mode-0 shutdown path calls 0x80052950 to load and branch to the media-board apploader.
-- Interpretation: SegaBoot re-arms the same preserved 256-byte wake marker before resetting, which explains how the selected game can start in its internal GAME TEST mode. This is consistent with the user's already-confirmed Dolphin behavior.
+- Interpretation: SegaBoot re-arms the same preserved 256-byte wake marker before resetting, which explains how the selected game can start in its internal GAME TEST mode. This is the static explanation; the final visible game-test transition remains to be confirmed in Dolphin.
 - Evidence: run #117, https://github.com/cdmn1/triforce-ikrg/actions/runs/46194614151, artifact ID 15282997627.
 
 
@@ -447,7 +447,7 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - No direct saved-region constants occur in the apploader body; game startup 0x801C7F08 consumes the saved-region bounds.
 - Game DOL entrypoint 0x80003140 reads OSExecParams pointer 0x800000F4 and calls external OS callback 0x7FE0ACD0 when +0x0C is 2 or 3.
 - 0x7FE0ACD0 is outside the supplied game and SegaBoot DOLs. Exact boot-mode callback tracing requires IPL_TRI.bin or an equivalent Triforce OS firmware/memory dump.
-- No further Dolphin menu test is required; the end-to-end menu behavior is already user-confirmed.
+- One final Dolphin menu observation is required; only the gameplay TEST -> Triforce SYSTEM MENU transition is confirmed so far.
 - Evidence: run #138 artifact 15284239740.
 
 
