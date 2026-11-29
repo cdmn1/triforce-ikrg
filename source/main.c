@@ -39,7 +39,7 @@ static u32 si_out[32] __attribute__((aligned(32)));
 static u32 si_in[32] __attribute__((aligned(32)));
 
 // Storage belongs to this DOL's BSS, not an assumed-free page at MEM1's top.
-static u32 osreboot_wrapper[16] __attribute__((aligned(32)));
+static u32 osreboot_wrapper[8] __attribute__((aligned(32)));
 
 static int baseboard_jvs_transfer(const u8 *frame, u8 frame_length)
 {
@@ -154,39 +154,33 @@ static int patch_segaboot_osreboot_sda(void)
     if (*callsite != 0x48000281u)
         return 0;
 
-    const u32 wrapper_words[16] = {
-        0x9421FFF0u, // stwu r1,-16(r1)
-        0x7C0802A6u, // mflr r0
-        0x90010004u, // stw r0,4(r1)
-        0x9041000Cu, // stw r2,12(r1)
-        0x91A10008u, // stw r13,8(r1)
+    // Tail-call trampoline: the patched BL sets LR to the original
+    // return address (0x81300388). This stub changes only r2/r13 and branches
+    // to OSReboot WITHOUT linking, so OSReboot sees the same LR it would see
+    // from the original direct BL at 0x81300384.
+    const u32 wrapper_words[5] = {
         0x3C408131u, // lis r2,0x8131
         0x60427FA0u, // ori r2,r2,0x7fa0
         0x3DA08131u, // lis r13,0x8131
         0x61AD7FE0u, // ori r13,r13,0x7fe0
-        0,            // bl OSREBOOT_ENTRY (filled below)
-        0x81A10008u, // lwz r13,8(r1)
-        0x8041000Cu, // lwz r2,12(r1)
-        0x80010004u, // lwz r0,4(r1)
-        0x7C0803A6u, // mtlr r0
-        0x38210010u, // addi r1,r1,16
-        0x4E800020u  // blr
+        0             // b OSREBOOT_ENTRY (filled below; no link)
     };
 
-    u32 code[16];
+    u32 code[5];
     memcpy(code, wrapper_words, sizeof(code));
-    code[9] = ppc_branch_link(wrapper_address + 9u * 4u, OSREBOOT_ENTRY);
+    code[4] = ppc_branch_link(wrapper_address + 4u * 4u, OSREBOOT_ENTRY) & ~1u;
     const u32 call_branch = ppc_branch_link(OSREBOOT_CALLSITE, wrapper_address);
-    if (code[9] == 0 || call_branch == 0)
+    if (code[4] == 0 || call_branch == 0)
         return 0;
 
-    for (unsigned i = 0; i < 16; ++i)
+    for (unsigned i = 0; i < 5; ++i)
         wrapper[i] = code[i];
 
     *callsite = call_branch;
 
-    DCFlushRange((void *)osreboot_wrapper, sizeof(code));
-    ICInvalidateRange((void *)osreboot_wrapper, sizeof(code));
+    DCFlushRange((void *)osreboot_wrapper, sizeof(osreboot_wrapper));
+    ICInvalidateRange((void *)osreboot_wrapper, sizeof(osreboot_wrapper));
+    __asm__ volatile("sync\\nisync" ::: "memory");
     DCFlushRange((void *)OSREBOOT_CALLSITE, 4);
     ICInvalidateRange((void *)OSREBOOT_CALLSITE, 4);
     __asm__ volatile("sync\nisync" ::: "memory");
@@ -303,7 +297,7 @@ static void enter_triforce_system_menu(void)
         while (1) VIDEO_WaitVSync();
     }
 
-    // v16 diagnostic: route the one OSReboot call through a wrapper stored
+    // v17 diagnostic: route the one OSReboot call through a tail-call stub stored
     // in this DOL's aligned BSS. This avoids overwriting an assumed-free page
     // at the top of MEM1, which may contain the allocated video framebuffer.
     // The wrapper temporarily restores SegaBoot's SDA2/SDA, then restores
@@ -353,7 +347,7 @@ int main(int argc, char **argv)
         VIDEO_WaitVSync();
 
     printf("\x1b[2J");
-    printf("\x1b[2;0HTRIFORCE TEST -> SYSTEM MENU v16");
+    printf("\x1b[2;0HTRIFORCE TEST -> SYSTEM MENU v17");
     printf("\x1b[3;0H--------------------------------------");
     printf("\x1b[5;0HTEST uses the GC-AM SegaBoot hand-off + DOL-BSS SDA wrapper.");
     printf("\x1b[6;0HNo generic SYS_ResetSystem call is used.");
