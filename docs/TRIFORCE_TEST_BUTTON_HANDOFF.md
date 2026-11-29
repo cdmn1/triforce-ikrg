@@ -64,6 +64,29 @@ The user confirmed that v13 pressing JVS TEST enters the Triforce SYSTEM MENU. A
 
 This failure occurs after the System Menu has been entered, in the subsequent selected-title launch path. It does not undo the demonstrated TEST → SYSTEM MENU milestone. The precise cause is still under investigation; DI decoder-key/state synchronization and differences caused by bypassing the original shutdown callbacks are investigation hypotheses, not established root causes.
 
+## Post-menu relaunch investigation: confirmed implementation differences
+
+Static analysis of the original Virtua Striker 2002 DOL shows that the game does more than issue two direct DI reads before branching:
+
+- The reset manager at `0x801CBA40` calls the DSP shutdown helper at `0x801C95DC`, processes its registered shutdown callback list at `-0xA30(r13)` in two passes (callback argument 0, then 1), waits for callback completion, and performs cache/thread cleanup before invoking the apploader loader.
+- The game-side apploader loader at `0x801CB724` prepares saved-region state, performs additional subsystem/queue setup, and submits its header and trailer reads through the asynchronous DI request path at `0x8022DDE0`. That request path queues descriptors through `0x8022EBF4` and is advanced by the state machine at `0x8022D0A0`.
+- The GC-AM DI completion handler at `0x801C6A20` acknowledges the DI cover/status register at `0xCC006004` by reading and writing it back when handling a completed request.
+
+v13's helper instead polls the DI DMA control register directly. It clears the cover/status register before starting a read but did not acknowledge it after completion. This is a confirmed difference from the original interrupt-driven path.
+
+### v14 targeted experiment
+
+v14 adds the missing post-completion read/write acknowledgement of `0xCC006004` after each successful polled DI read. It deliberately leaves the read-only command, seed-1 key behavior, saved-region marker, and SegaBoot trailer hand-off unchanged.
+
+- CI run: [#426](https://github.com/cdmn1/triforce-ikrg/actions/runs/46270203452), PASS.
+- Artifact: [triforce-hello-v14](https://github.com/cdmn1/triforce-ikrg/actions/runs/46270203452/artifacts/15314175278), artifact ID `15314175278`.
+- DOL SHA-256: `76e6572f372e4b0a34aa9cb901bcbd5035c60d46673d0a0fb1e0e3cde817fcd4`.
+- Functional Dolphin test: pending.
+
+This is a narrow, evidence-based experiment, not a complete port of the VS2002 asynchronous DI queue or shutdown manager. The two-pass callbacks, DSP shutdown, thread cleanup, and full request-queue behavior remain differences to investigate if v14 still fails after leaving the menu.
+
+The reported `Unhandled Media Board Command` messages should not be treated as proof of DI decoder-key desynchronization. They are emitted at the media-board command layer; their exact relationship to the null callback in the selected-title launch path remains unresolved.
+
 ## Reuse guidance for future projects
 
 - Use JVS system TEST bit `0x80` as the input signal when the title's JVS mapping confirms it.
