@@ -159,7 +159,7 @@ def main():
     # The actual lis/addi pair at 0x800031C0 computes 0x801EABD0, not 0x7FE0ACD0.
     lines.append("")
     lines.append("VS2002 OSExecParams CONDITIONAL CALLBACK TARGETS:")
-    for target in (0x801EABD0, 0x7FE0ACD0):
+    for target in (0x801EABD0, 0x801EAD10, 0x801EB440, 0x7FE0ACD0):
         lines.append(f"TARGET 0x{target:08X}: " +
                      ("present as decoded DOL instruction" if target in instruction_by_address
                       else "not an instruction address in decoded DOL sections"))
