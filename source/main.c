@@ -157,6 +157,17 @@ static int triforce_di_read(u32 offset, u32 length, void *buffer,
         VIDEO_WaitVSync();
     }
 
+    if (completed)
+    {
+        // Match the VS2002 DI completion handler: acknowledge the DI cover/
+        // interrupt status at 0xCC006004 after DMA completion. The original
+        // async queue does this from its interrupt handler; this probe polls
+        // the transfer directly, so it must perform the acknowledgement here.
+        const u32 cover_status = di[DI_COVER];
+        di[DI_COVER] = cover_status;
+        __asm__ volatile("sync" ::: "memory");
+    }
+
     DCInvalidateRange(buffer, length);
     if (status_out != NULL)
         *status_out = di[DI_STATUS];
@@ -260,7 +271,7 @@ int main(int argc, char **argv)
         VIDEO_WaitVSync();
 
     printf("\x1b[2J");
-    printf("\x1b[2;0HTRIFORCE TEST -> SYSTEM MENU v13");
+    printf("\x1b[2;0HTRIFORCE TEST -> SYSTEM MENU v14");
     printf("\x1b[3;0H--------------------------------------");
     printf("\x1b[5;0HTEST uses the GC-AM SegaBoot apploader hand-off.");
     printf("\x1b[6;0HNo generic SYS_ResetSystem call is used.");
