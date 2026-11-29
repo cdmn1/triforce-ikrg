@@ -48,21 +48,25 @@ jobs:
       - name: Create versioned artifact
         run: |
           mkdir -p dist
-          cp triforce-hello.dol dist/triforce-hello-v17.dol
+          cp triforce-hello.dol dist/triforce-hello-v18.dol
+          cp triforce-hello.elf dist/triforce-hello-v18.elf
+          cp triforce-hello.map dist/triforce-hello-v18.map
+          powerpc-eabi-objdump -d -S triforce-hello.elf > dist/triforce-hello-v18.disasm.txt
+          powerpc-eabi-nm -n triforce-hello.elf > dist/triforce-hello-v18.symbols.txt
           cp scripts/package_triforce_netboot.py dist/package_triforce_netboot.py
-          sha256sum dist/triforce-hello-v17.dol dist/package_triforce_netboot.py > dist/SHA256SUMS.txt
+          sha256sum dist/triforce-hello-v18.dol dist/triforce-hello-v18.elf dist/triforce-hello-v18.map dist/package_triforce_netboot.py > dist/SHA256SUMS.txt
           {
-            echo "Triforce TEST-to-System-Menu v17 — Dolphin-only DOL-BSS OSReboot SDA test"
+            echo "Triforce TEST-to-System-Menu v18 — Dolphin-only OSReboot handoff diagnostic build with ELF/map/disassembly"
             echo "Commit: $GITHUB_SHA"
             echo "Container: devkitpro/devkitppc:20261102"
             echo "Artifact files:"
-            echo "  triforce-hello-v17.dol"
+            echo "  triforce-hello-v18.dol"
             echo "  package_triforce_netboot.py"
           } > dist/BUILD-INFO.txt
 
       - name: Upload build and packaging tools
         uses: actions/upload-artifact@v4
         with:
-          name: triforce-hello-v17
+          name: triforce-hello-v18
           path: dist/
           if-no-files-found: error
