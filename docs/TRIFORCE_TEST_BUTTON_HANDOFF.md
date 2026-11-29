@@ -93,8 +93,23 @@ Dolphin's current dispatcher handles Inquiry (`0x12`), Read (`0xA8`), Write (`0x
 
 The original VS2002 DI encoder at `0x801C744C` obtains an odd pseudo-random seed from `0x801C7928`, multiplies each of the three key words by that seed, writes the evolved keys back to the key triple, XORs the three command words, and writes them to the DI registers. v13/v14 instead use seed `1` and cache the three key words once for both direct reads. Seed `1` is odd and leaves the key triple unchanged, so it is a valid no-op evolution step; nevertheless, it differs from the original random-seed sequence and is a concrete area to trace across the handoff and the later OSReboot.
 
-The source-backed conclusion is that the post-menu failure involves a DI command/key-state path that Dolphin does not currently handle as logged. Neither a key mismatch nor missing emulator support for valid Triforce commands has been proven as the root cause.
+The DI command messages remain unresolved: they may be valid but unsupported commands, or incorrectly decoded commands. They are not sufficient to establish a DI-key root cause.
 
+## v14 crash analysis: SegaBoot OSReboot SDA context
+
+The crash addresses `0x81300818`, `0x81300380`, and `0x81300028` map to the SegaBoot secondary apploader trailer loaded at `0x81300000`, not to IPL ROM file offsets. The IPL and apploader reuse RAM addresses at different boot stages.
+
+SegaBoot trailer startup sets `r2=0x81317FA0` and `r13=0x81317FE0`. The routine at `0x81300604` is `OSReboot`; it reads its state from `-0x7F58(r13)`, accepts values `0..0x12`, and reports `OSReboot(): ERROR >>> UNKNOWN STATE` for larger values. With the startup r13, the state variable is at `0x81310088`, inside the trailer data region.
+
+The v14 exception context instead reports `r2=0x81320F20` and `r13=0x81320C40`. That r13 makes the same state read resolve to `0x81318CE8`, outside the loaded trailer data region. This is strong evidence that the OSReboot routine is entered with a different module/thread SDA pair from the one established by SegaBoot startup. The reason for that context change is not yet proven; bypassing the original reset manager, callback processing, and thread cleanup remains a plausible contributor.
+
+The only direct call to this OSReboot routine in the analyzed trailer is at `0x81300384`, instruction `0x48000281` (`BL 0x81300604`).
+
+### v15 diagnostic experiment
+
+v15 patches that one call through a wrapper at `0x817FF000`. The wrapper saves the caller's r2/r13, temporarily sets them to SegaBoot's startup values (`0x81317FA0` / `0x81317FE0`), calls `0x81300604`, and restores the original registers. It verifies the expected callsite instruction before patching and checks for at least 24 MiB MEM1 before using the final MEM1 page.
+
+This is a targeted SDA-context experiment, not a complete implementation of the original reset manager. No DI command, key, read offset, or menu-entry behavior is otherwise changed. v15 built successfully in CI; its functional Dolphin test is pending. Do not test on real Triforce hardware.
 ## Reuse guidance for future projects
 
 - Use JVS system TEST bit `0x80` as the input signal when the title's JVS mapping confirms it.
