@@ -15,7 +15,6 @@ static u32 si_in[32] __attribute__((aligned(32)));
 static int baseboard_jvs_transfer(const u8 *frame, u8 frame_length)
 {
     u8 *out = (u8 *)si_out;
-    u8 *in = (u8 *)si_in;
 
     memset(si_out, 0, sizeof(si_out));
     memset(si_in, 0, sizeof(si_in));
