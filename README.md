@@ -158,4 +158,4 @@ The v12 DOL changes the v11 reset probe's trigger from Player 1 START to the JVS
 
 The code does not issue DI commands or write firmware. The JVS TEST input and firmware-map marker are independently confirmed in Dolphin, and the cold-reset path is now wired to the TEST button. This is a candidate implementation, not yet a confirmed end-to-end System Menu launch: the v12 DOL must be packaged into the candidate image and tested in Dolphin 2609b with Triforce Baseboard enabled. Do not test this candidate on real Triforce hardware.
 
-CI run [#401](https://github.com/cdmn1/triforce-ikrg/actions/runs/46264376175) passed compilation, DOL structural validation, packager unit tests and artifact upload. Artifact: `triforce-hello-v12`.
+Final clean CI run [#405](https://github.com/cdmn1/triforce-ikrg/actions/runs/46264598213) passed compilation, DOL structural validation, all four packager unit tests and artifact upload without compiler warnings. Artifact: [triforce-hello-v12](https://github.com/cdmn1/triforce-ikrg/actions/runs/46264598213/artifacts/15312010147).
