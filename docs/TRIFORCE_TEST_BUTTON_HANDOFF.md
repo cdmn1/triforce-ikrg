@@ -109,7 +109,13 @@ The only direct call to this OSReboot routine in the analyzed trailer is at `0x8
 
 v15 patches that one call through a wrapper at `0x817FF000`. The wrapper saves the caller's r2/r13, temporarily sets them to SegaBoot's startup values (`0x81317FA0` / `0x81317FE0`), calls `0x81300604`, and restores the original registers. It verifies the expected callsite instruction before patching and checks for at least 24 MiB MEM1 before using the final MEM1 page.
 
-This is a targeted SDA-context experiment, not a complete implementation of the original reset manager. No DI command, key, read offset, or menu-entry behavior is otherwise changed. v15 built successfully in CI; its functional Dolphin test is pending. Do not test on real Triforce hardware.
+This is a targeted SDA-context experiment, not a complete implementation of the original reset manager. No DI command, key, read offset, or menu-entry behavior is otherwise changed. v15 built successfully in CI, but the user-tested Dolphin result was a regression: the screen became garbled and froze before System Menu entry, with repeated ISI exceptions at `0x01000000`. The wrapper occupied `0x817FF000`, the final MEM1 page, without reserving it from framebuffer/runtime allocations. A framebuffer or heap collision is a plausible explanation, but is not confirmed. Do not test on real Triforce hardware.
+### v16 BSS-backed wrapper experiment
+
+v16 retains the v15 SDA-context experiment but moves the 64-byte wrapper from the fixed address `0x817FF000` into a 32-byte-aligned static array in the DOL's own BSS. The wrapper address is read at runtime and used to calculate the PPC relative branch from the SegaBoot callsite and the wrapper's call to `OSReboot`. This avoids assuming that the final MEM1 page is free; the video framebuffer and other runtime allocations may occupy high MEM1.
+
+The v15 screen corruption makes a memory collision a credible explanation, but the exact cause of the `0x01000000` ISI has not been proven. v16 changes only wrapper storage and the corresponding branch/cache addresses; DI commands, keys, marker, apploader reads, and SDA values are unchanged. v16 CI and Dolphin functional results are pending. Dolphin 2609b with Triforce Baseboard only; do not test on real hardware.
+
 ## Reuse guidance for future projects
 
 - Use JVS system TEST bit `0x80` as the input signal when the title's JVS mapping confirms it.
