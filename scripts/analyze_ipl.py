@@ -6,6 +6,8 @@ The IPL payload itself is never copied into the workflow artifact.
 """
 import argparse
 import hashlib
+import math
+from collections import Counter
 import re
 import struct
 from pathlib import Path
@@ -30,6 +32,14 @@ def main():
         f"SIZE: {len(b):,} bytes (0x{len(b):X})",
         f"SHA256: {hashlib.sha256(b).hexdigest()}",
         f"FIRST 64 BYTES: {b[:64].hex(' ')}",
+    # Diagnostic entropy estimate; high entropy is consistent with packed/encrypted data.
+    lines += ["", "BYTE ENTROPY BY REGION (bits/byte):"]
+    for start in (0, 0x100, 0x1000, 0x8000, 0xA000, 0xAC00, 0x10000, 0x80000, 0x100000, 0x1F0000):
+        chunk = b[start:min(len(b), start + 0x10000)]
+        if chunk:
+            counts = Counter(chunk)
+            entropy = -sum((n / len(chunk)) * math.log2(n / len(chunk)) for n in counts.values())
+            lines.append(f"file+0x{start:06X}: {entropy:.4f} bits/byte; unique byte values={len(counts)}")
     ]
     strings = []
     for m in re.finditer(rb"[ -~]{4,}\x00", b):
@@ -45,10 +55,13 @@ def main():
     for start in (0, 0x100, 0x1000, target_offset - 0x40, target_offset, target_offset + 0x40):
         if 0 <= start < len(b):
             lines.append(f"file+0x{start:06X}: {b[start:start+0x80].hex(' ')}")
-    if target_offset + 0x100 <= len(b):
-        lines += ["", "PPC DISASSEMBLY AT HYPOTHETICAL VA 0x7FE0ACD0:"]
-        for x in md.disasm(b[target_offset:target_offset+0x100], 0x7FE0ACD0):
-            lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str}")
+    for delta in (0, 0x100, -0x100, 0x200):
+        off = target_offset + delta
+        if 0 <= off and off + 0x100 <= len(b):
+            va = 0x7FE00000 + off
+            lines += ["", f"PPC DISASSEMBLY WINDOW file+0x{off:X} (hypothetical VA 0x{va:08X}):"]
+            for x in md.disasm(b[off:off+0x100], va):
+                lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str}")
     lines += ["", "ALIGNED BIG-ENDIAN CONSTANT HITS:"]
     for value in INTERESTING:
         hits = [off for off in range(0, len(b)-3, 4)
@@ -83,7 +96,7 @@ def main():
                 emitted.add(x.address)
                 lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str}")
     a.output.parent.mkdir(parents=True, exist_ok=True)
-    a.output.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+    a.output.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"Wrote {a.output}: {len(strings)} strings, {len(candidates)} PPC candidate blocks")
 
 if __name__ == "__main__":
