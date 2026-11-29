@@ -143,3 +143,10 @@ This more closely preserves the original direct-call semantics and avoids introd
 - Detailed chronological evidence: [docs/TEST_LOG.md](TEST_LOG.md), entries dated 2026-11-28 and 2026-11-29.
 - v13 source commit: [59fc27bc17c2fca0503a5503f9bf178bb7cec728](https://github.com/cdmn1/triforce-ikrg/commit/59fc27bc17c2fca0503a5503f9bf178bb7cec728).
 - v13 CI run and artifact: [Actions run #415](https://github.com/cdmn1/triforce-ikrg/actions/runs/46266270625).
+
+
+### v17 Dolphin result and v18 diagnostic build
+
+The user tested v17. It no longer produces the previous `ISI exception at 0x01000000`, but the display glitches and the System Menu does not appear. Dolphin OSREPORT confirms `OSReboot for GC-AM` and `Apploader Initialized`, followed by `Unhandled Exception 2` (DSI): `SRR0=0x80024EC8`, `DAR=0x00001122`, `DSISR=0x40000000`. The captured `r2=0x81317FA0`, `r13=0x81317FE0`, and `LR=0x81300388` match the v17 intended context.
+
+The fault PC is within the DOL BSS range, and `r30=0x80024EC0`; this makes the BSS object layout particularly important, but the exact object/instruction at the fault address is not yet established. v18 is a diagnostic rebuild of the v17 runtime logic that publishes its ELF, linker map, sorted symbols and disassembly. It is for static diagnosis, not a new functional test candidate.
