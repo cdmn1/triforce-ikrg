@@ -512,3 +512,13 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - Reference DOL disassembly confirms the VS2002 path: `0x801C6598` creates/copies the 256-byte wake region to `0x811FFF00`, registers `[0x811FFF00, 0x81200000)` via `0x801CB8E4`, then calls `0x801CBA40(0,0,0)`. The reset manager eventually invokes `0x801CB724`, which sets low-memory `0x800030E2=1`, obtains the registered bounds, and submits asynchronous GC-AM DI reads beginning at byte offset `0x2440` (first 0x20-byte apploader header, then the aligned apploader body). It invalidates the loaded code and transfers execution to the loaded apploader at `0x81300000` via `0x801CB6D8`.
 - The DI command encoder at `0x801C744C` XOR-encodes command words using evolving keys and writes them to DI registers `0xCC006008`, `0xCC00600C`, and `0xCC006010`. The generic libogc DVD read API is not equivalent to this Triforce command path.
 - Next implementation must reproduce the GC-AM encoded DI/apploader hand-off, not try another generic `SYS_ResetSystem` reset-code variant. No real-hardware testing is authorized for this experimental path.
+
+
+## 2026-11-29 — v13 GC-AM SegaBoot apploader hand-off build
+
+- Source commit: `59fc27bc17c2fca0503a5503f9bf178bb7cec728`.
+- Final versioned CI run: [#415](https://github.com/cdmn1/triforce-ikrg/actions/runs/46266270625), run ID `46266270625`.
+- Result: PASS — devkitPPC build, DOL structural validation, all four packager unit tests, and artifact upload. No compiler warnings or errors were reported.
+- Artifact: [triforce-hello-v13](https://github.com/cdmn1/triforce-ikrg/actions/runs/46266270625/artifacts/15311822525), artifact ID `15311822525`; archive SHA-256 `5c373732d81cb2c9e1c8d0bd551d70f5cde1b96fa721da57d47f0c5a605aec8e`.
+- v13 removes the failed generic `SYS_ResetSystem` call. On JVS TEST it writes the 256-byte wake marker, saved-region bounds and low-memory flag; performs the user-validated read-only GC-AM DI reads; reads the SegaBoot header at `0x2440`; reads the `0x11568`-byte secondary loader trailer from `0x3CE0` (aligned to `0x11580`) to `0x81300000`; invalidates caches; and transfers execution to the loaded secondary loader.
+- This reproduces the specific VS2002 `0x801CB724` trailer-load/branch stage. It does not yet establish the user-visible menu transition until tested in Dolphin 2609b. Emulator only; do not test this experimental path on real Triforce hardware.
