@@ -149,6 +149,47 @@ def main():
     lines += ["", f"DESCRAMBLED PPC 32-BIT BIG-ENDIAN 4-KiB BLOCK CANDIDATES: {len(candidates)}"]
     for off, valid, branches, decoded in candidates[:512]:
         lines.append(f"BLOCK file+0x{off:06X} VA=0x{0x81300000 + off - body_start:08X}: {valid} instructions; {branches} branch-family")
+
+    # Emit the complete decoded blocks as a separate searchable section in
+    # this metadata-only report. This allows tracing DI command construction
+    # without including any raw IPL payload bytes.
+    lines += ["", "FULL DESCRAMBLED PPC BLOCK DISASSEMBLY:"]
+    all_decoded = []
+    for off, valid, branches, decoded in candidates:
+        block_va = 0x81300000 + off - body_start
+        lines.append(f"-- BLOCK file+0x{off:06X} VA=0x{block_va:08X} --")
+        for insn in decoded:
+            all_decoded.append(insn)
+            lines.append(f"0x{insn.address:08X}: {insn.mnemonic} {insn.op_str}")
+
+    # Trace direct accesses to the GC-AM DI register block. The command
+    # registers are 0xCC006008..0xCC006010; status/control are adjacent.
+    di_accesses = []
+    for pos, insn in enumerate(all_decoded):
+        if insn.mnemonic not in ("lis", "addis") or len(insn.operands) < 2:
+            continue
+        if insn.operands[-1].type != 2 or (insn.operands[-1].imm & 0xFFFF) != 0xCC00:
+            continue
+        base_reg = insn.operands[0].reg
+        for nxt in all_decoded[pos + 1:min(len(all_decoded), pos + 25)]:
+            for op in nxt.operands:
+                if op.type == 3 and op.mem.base == base_reg and 0x6000 <= op.mem.disp <= 0x601C:
+                    di_accesses.append((insn.address, nxt.address, op.mem.disp, nxt))
+    lines += ["", f"GC-AM DI MMIO ACCESS CANDIDATES: {len(di_accesses)}"]
+    for high_addr, access_addr, disp, insn in di_accesses:
+        lines.append(f"0x{high_addr:08X} -> 0x{access_addr:08X}: {insn.mnemonic} {insn.op_str} [0xCC00{disp:04X}]")
+    lines.append("GC-AM DI MMIO ACCESS CONTEXT (±16 instructions):")
+    emitted = set()
+    for high_addr, access_addr, disp, insn in di_accesses:
+        try:
+            at = next(i for i, x in enumerate(all_decoded) if x.address == access_addr)
+        except StopIteration:
+            continue
+        for x in all_decoded[max(0, at - 16):min(len(all_decoded), at + 17)]:
+            if x.address not in emitted:
+                emitted.add(x.address)
+                lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str}")
+
     target = 0x7FE0ACD0
     contexts = []
     for off, valid, branches, decoded in candidates:
