@@ -493,3 +493,11 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - Updated the build workflow artifact to `triforce-hello-v12` and updated the RVZ candidate workflow to embed the v12 DOL.
 - CI run #401 (run ID `46264376175`) passed devkitPPC compilation, DOL structural validation, packager unit tests, and artifact upload. Artifact ID `15311675329`.
 - This confirms the v12 DOL builds; it does not yet confirm that its cold reset lands in the Triforce SYSTEM MENU. The remaining validation is the Dolphin 2609b boot test of the v12 candidate image. Do not run this experimental reset candidate on real Triforce hardware.
+
+
+## 2026-11-29 — v12 clean rebuild
+
+- Removed an unused local pointer reported by the first v12 compiler pass.
+- Final clean CI run #405 (run ID `46264598213`) completed successfully with no compiler warnings, DOL validation PASS, all four packager unit tests PASS, and artifact upload PASS.
+- Artifact ID `15312010147`; SHA-256 of uploaded ZIP: `e6a37c113bf04db8162295a086ec1a9685400a9666d0ad31f6a80122a796cab5`.
+- Functional reset-to-System-Menu behavior remains untested until the v12 candidate is run in Dolphin 2609b.
