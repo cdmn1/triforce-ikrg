@@ -51,8 +51,8 @@ jobs:
           cp triforce-hello.dol dist/triforce-hello-v18.dol
           cp triforce-hello.elf dist/triforce-hello-v18.elf
           cp triforce-hello.map dist/triforce-hello-v18.map
-          powerpc-eabi-objdump -d -S triforce-hello.elf > dist/triforce-hello-v18.disasm.txt
-          powerpc-eabi-nm -n triforce-hello.elf > dist/triforce-hello-v18.symbols.txt
+          ${DEVKITPPC}/bin/powerpc-eabi-objdump -d -S triforce-hello.elf > dist/triforce-hello-v18.disasm.txt
+          ${DEVKITPPC}/bin/powerpc-eabi-nm -n triforce-hello.elf > dist/triforce-hello-v18.symbols.txt
           cp scripts/package_triforce_netboot.py dist/package_triforce_netboot.py
           sha256sum dist/triforce-hello-v18.dol dist/triforce-hello-v18.elf dist/triforce-hello-v18.map dist/package_triforce_netboot.py > dist/SHA256SUMS.txt
           {
