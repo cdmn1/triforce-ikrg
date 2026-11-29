@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only inventory and PowerPC candidate scan of a Triforce IPL ROM.
+"""Read-only inventory and descrambled PowerPC analysis of a Triforce IPL ROM.
 
 Only metadata, printable strings, hashes, and candidate disassembly are emitted.
 The IPL payload itself is never copied into the workflow artifact.
@@ -7,9 +7,9 @@ The IPL payload itself is never copied into the workflow artifact.
 import argparse
 import hashlib
 import math
-from collections import Counter
 import re
 import struct
+from collections import Counter
 from pathlib import Path
 from capstone import Cs, CS_ARCH_PPC, CS_MODE_32, CS_MODE_BIG_ENDIAN
 
@@ -17,87 +17,140 @@ INTERESTING = (0x7FE0ACD0, 0x7FE00000, 0x80000000, 0x80003100,
                0x80005418, 0x811FFF00, 0x81200000, 0x81300000,
                0xCC006000, 0xCC006008, 0xCC00600C, 0xCC006010)
 
+def descramble(data, start, size):
+    """Port of Dolphin CEXIIPL::Descrambler (Segher bootrom descrambler)."""
+    acc = 0
+    nacc = 0
+    t = 0x2953
+    u = 0xD9C2
+    v = 0x3FF1
+    x = 1
+    out = 0
+    for _ in range(size * 8):
+        t0 = t & 1
+        t1 = (t >> 1) & 1
+        u0 = u & 1
+        u1 = (u >> 1) & 1
+        v0 = v & 1
+        x ^= t1 ^ v0
+        x ^= (u0 | u1)
+        x ^= (t0 ^ u1 ^ v0) & (t0 ^ u0)
+        if t0 == u0:
+            v >>= 1
+            if v0:
+                v ^= 0xB3D0
+        if t0 == 0:
+            u >>= 1
+            if u0:
+                u ^= 0xFB10
+        t >>= 1
+        if t0:
+            t ^= 0xA740
+        nacc += 1
+        acc = ((2 * acc) + x) & 0xFF
+        if nacc == 8:
+            data[start + out] ^= acc
+            out += 1
+            nacc = 0
+
+def entropy(chunk):
+    counts = Counter(chunk)
+    return -sum((n / len(chunk)) * math.log2(n / len(chunk)) for n in counts.values())
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("image", type=Path)
     p.add_argument("--output", type=Path, required=True)
     a = p.parse_args()
-    b = a.image.read_bytes()
+    raw = a.image.read_bytes()
+    rom = bytearray(raw)
     md = Cs(CS_ARCH_PPC, CS_MODE_32 | CS_MODE_BIG_ENDIAN)
     md.detail = True
     lines = [
         "TRIFORCE IPL ROM STATIC INVENTORY",
-        "Exploratory read-only scan; no firmware payload is included.",
+        "Descrambling follows Dolphin CEXIIPL::Descrambler (Segher algorithm).",
+        "Only metadata and disassembly are emitted; no IPL payload is included.",
         f"FILE: {a.image.name}",
-        f"SIZE: {len(b):,} bytes (0x{len(b):X})",
-        f"SHA256: {hashlib.sha256(b).hexdigest()}",
-        f"FIRST 64 BYTES: {b[:64].hex(' ')}",
-    # Diagnostic entropy estimate; high entropy is consistent with packed/encrypted data.
-    lines += ["", "BYTE ENTROPY BY REGION (bits/byte):"]
-    for start in (0, 0x100, 0x1000, 0x8000, 0xA000, 0xAC00, 0x10000, 0x80000, 0x100000, 0x1F0000):
-        chunk = b[start:min(len(b), start + 0x10000)]
-        if chunk:
-            counts = Counter(chunk)
-            entropy = -sum((n / len(chunk)) * math.log2(n / len(chunk)) for n in counts.values())
-            lines.append(f"file+0x{start:06X}: {entropy:.4f} bits/byte; unique byte values={len(counts)}")
+        f"SIZE: {len(raw):,} bytes (0x{len(raw):X})",
+        f"SHA256: {hashlib.sha256(raw).hexdigest()}",
+        f"FIRST 64 BYTES: {raw[:64].hex(' ')}",
     ]
+    lines += ["", "RAW BYTE ENTROPY BY REGION (bits/byte):"]
+    for start in (0, 0x100, 0x1000, 0x8000, 0xA000, 0xAC00, 0x10000, 0x80000, 0x100000, 0x1F0000):
+        chunk = raw[start:min(len(raw), start + 0x10000)]
+        if chunk:
+            lines.append(f"file+0x{start:06X}: {entropy(chunk):.4f} bits/byte; unique={len(set(chunk))}")
+    # Exact Dolphin algorithm: descramble [0x100, 0x1AFE00] of the IPL image.
+    start = 0x100
+    size = min(max(0, len(rom) - start), 0x1AFE00)
+    if size:
+        descramble(rom, start, size)
+    lines += ["", f"DESCRAMBLER: start=file+0x{start:X}, bytes=0x{size:X}",
+              "DOLPHIN BOOT COPY MAP:",
+              "file+0x100 -> physical 0x01200000 / cached VA 0x81200000 (0x700 bytes)",
+              "file+0x250 -> initial PC 0x81200150",
+              "file+0x820 -> physical 0x01300000 / cached VA 0x81300000"]
+    lines += ["", "DESCRAMBLED BYTE ENTROPY BY REGION (bits/byte):"]
+    for off in (0x100, 0x250, 0x820, 0x1000, 0x8000, 0x10000, 0x80000, 0x100000, 0x1F0000):
+        chunk = rom[off:min(len(rom), off + 0x10000)]
+        if chunk:
+            lines.append(f"file+0x{off:06X}: {entropy(chunk):.4f} bits/byte; unique={len(set(chunk))}")
     strings = []
-    for m in re.finditer(rb"[ -~]{4,}\x00", b):
-        raw = m.group()[:-1]
-        strings.append((m.start(), raw.decode("ascii", "replace")))
-    lines += ["", f"NULL-TERMINATED ASCII STRINGS: {len(strings)}"]
+    for m in re.finditer(rb"[ -~]{4,}\x00", rom):
+        strings.append((m.start(), m.group()[:-1].decode("ascii", "replace")))
+    lines += ["", f"DESCRAMBLED NULL-TERMINATED ASCII STRINGS: {len(strings)}"]
     for off, s in strings[:2500]:
         lines.append(f"file+0x{off:X}: {s[:200]}")
-    # Hypothesis only: IPL virtual base 0x7FE00000 makes callback VA 0x7FE0ACD0
-    # correspond to file offset 0xACD0. Inspect the exact bytes independently.
-    target_offset = 0xACD0
-    lines += ["", "CALLBACK ADDRESS WINDOW (mapping hypothesis: 0x7FE00000 -> file+0):"]
-    for start in (0, 0x100, 0x1000, target_offset - 0x40, target_offset, target_offset + 0x40):
-        if 0 <= start < len(b):
-            lines.append(f"file+0x{start:06X}: {b[start:start+0x80].hex(' ')}")
-    for delta in (0, 0x100, -0x100, 0x200):
-        off = target_offset + delta
-        if 0 <= off and off + 0x100 <= len(b):
-            va = 0x7FE00000 + off
-            lines += ["", f"PPC DISASSEMBLY WINDOW file+0x{off:X} (hypothetical VA 0x{va:08X}):"]
-            for x in md.disasm(b[off:off+0x100], va):
+    # Show the true execution entry and the beginning of the main IPL body.
+    for off, va, length, label in (
+        (0x250, 0x81200150, 0x200, "IPL ENTRY"),
+        (0x820, 0x81300000, 0x400, "IPL MAIN BODY"),
+    ):
+        if off + length <= len(rom):
+            lines += ["", f"{label} DISASSEMBLY (file+0x{off:X}, VA 0x{va:08X}):"]
+            for x in md.disasm(bytes(rom[off:off+length]), va):
                 lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str}")
-    lines += ["", "ALIGNED BIG-ENDIAN CONSTANT HITS:"]
+    # Search for references to the unresolved external callback after descrambling.
+    lines += ["", "ALIGNED BIG-ENDIAN CONSTANT HITS IN DESCRAMBLED IPL:"]
     for value in INTERESTING:
-        hits = [off for off in range(0, len(b)-3, 4)
-                if struct.unpack_from(">I", b, off)[0] == value]
+        hits = [off for off in range(start, min(len(rom)-3, start+size), 4)
+                if struct.unpack_from(">I", rom, off)[0] == value]
         lines.append(f"0x{value:08X}: " +
                      (", ".join(f"file+0x{x:X}" for x in hits[:100]) or "none"))
-    # Candidate scan only: valid decoding can also occur in data.
+    # Decode the mapped executable body in 4-KiB blocks, using its real VA.
+    body_start = 0x820
+    body_end = min(len(rom), 0x820 + 0x1AFE00)
     block = 0x1000
     candidates = []
-    for base in range(0, len(b) - block + 1, block):
-        decoded = list(md.disasm(b[base:base+block], base))
+    for off in range(body_start, body_end - 4, block):
+        chunk = bytes(rom[off:min(off + block, body_end)])
+        va = 0x81300000 + (off - body_start)
+        decoded = list(md.disasm(chunk, va))
         if len(decoded) < 80:
             continue
         branches = sum(1 for x in decoded if x.mnemonic in
-                       ("b", "ba", "bl", "bla", "bc", "bcl", "blr", "bctr"))
-        candidates.append((base, len(decoded), branches, decoded))
-    lines += ["", f"PPC 32-BIT BIG-ENDIAN 4-KiB BLOCK CANDIDATES: {len(candidates)}"]
-    for base, valid, branches, decoded in candidates[:512]:
-        lines.append(f"BLOCK file+0x{base:06X}: {valid} decoded instructions; {branches} branch-family")
+                       ("b", "ba", "bl", "bla", "bc", "bcl", "blr", "bctr", "bctrl"))
+        candidates.append((off, len(decoded), branches, decoded))
+    lines += ["", f"DESCRAMBLED PPC 32-BIT BIG-ENDIAN 4-KiB BLOCK CANDIDATES: {len(candidates)}"]
+    for off, valid, branches, decoded in candidates[:512]:
+        lines.append(f"BLOCK file+0x{off:06X} VA=0x{0x81300000 + off - body_start:08X}: {valid} instructions; {branches} branch-family")
     target = 0x7FE0ACD0
     contexts = []
-    for base, valid, branches, decoded in candidates:
+    for off, valid, branches, decoded in candidates:
         for i, x in enumerate(decoded):
             vals = [op.imm & 0xFFFFFFFF for op in x.operands if op.type == 2]
-            if target in vals or any((v & 0xFFFFF000) == 0x7FE0A000 for v in vals):
-                contexts.append((base, i, decoded))
-    lines += ["", f"DECODED IMMEDIATE REFERENCES NEAR 0x{target:08X}: {len(contexts)}"]
+            if target in vals or 0x7FE0 in vals or 0xACD0 in vals:
+                contexts.append((off, i, decoded))
+    lines += ["", f"DESCRAMBLED IMMEDIATE REFERENCES TO 0x{target:08X} / HALVES: {len(contexts)}"]
     emitted = set()
-    for base, i, decoded in contexts[:100]:
+    for off, i, decoded in contexts[:100]:
         for x in decoded[max(0, i-8):min(len(decoded), i+9)]:
             if x.address not in emitted:
                 emitted.add(x.address)
                 lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str}")
     a.output.parent.mkdir(parents=True, exist_ok=True)
     a.output.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"Wrote {a.output}: {len(strings)} strings, {len(candidates)} PPC candidate blocks")
+    print(f"Wrote {a.output}: {len(strings)} strings, {len(candidates)} descrambled PPC candidate blocks")
 
 if __name__ == "__main__":
     main()
