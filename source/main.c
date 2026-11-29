@@ -180,7 +180,7 @@ static int patch_segaboot_osreboot_sda(void)
 
     DCFlushRange((void *)osreboot_wrapper, sizeof(osreboot_wrapper));
     ICInvalidateRange((void *)osreboot_wrapper, sizeof(osreboot_wrapper));
-    __asm__ volatile("sync\\nisync" ::: "memory");
+    __asm__ volatile("sync\nisync" ::: "memory");
     DCFlushRange((void *)OSREBOOT_CALLSITE, 4);
     ICInvalidateRange((void *)OSREBOOT_CALLSITE, 4);
     __asm__ volatile("sync\nisync" ::: "memory");
