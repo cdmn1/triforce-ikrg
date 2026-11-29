@@ -88,8 +88,12 @@ def main():
     for fo,va,n in sections:
         if dol+fo+n>len(blob): continue
         code=blob[dol+fo:dol+fo+n]
-        for x in md.disasm(code,va):
-            insns.append(x)
+        # Decode each aligned word independently so embedded data/invalid words
+        # do not terminate decoding of later executable ranges in the DOL section.
+        for offset in range(0, len(code)-3, 4):
+            decoded = next(md.disasm(code[offset:offset+4], va+offset), None)
+            if decoded is not None:
+                insns.append(decoded)
     insns.sort(key=lambda x:x.address)
     byaddr={x.address:x for x in insns}
     lines += ["",f"DECODED PPC INSTRUCTIONS: {len(insns):,}"]
