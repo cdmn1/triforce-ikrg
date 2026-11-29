@@ -9,6 +9,7 @@ on:
       - "scripts/analyze_game_apploader.py"
       - "scripts/analyze_segaboot.py"
       - "scripts/trace_segaboot.py"
+      - "scripts/analyze_ipl.py"
       - ".github/workflows/analyze-triforce-reference.yml"
   workflow_dispatch:
 
@@ -41,6 +42,8 @@ jobs:
           GAME_EXPECTED_SHA256: "582897e7acf80fe1e62175475da40b73d7f269a370c9e4ad18a71e3f130205d1"
           FIRMWARE_ASSET_URL: "https://api.github.com/repos/cdmn1/triforce-reference-assets/releases/assets/805689724"
           FIRMWARE_EXPECTED_SHA256: "9a2eee93f5ed961aea4b12a318e2b4a54fa69a31239c1378b8bef6ea02e90391"
+          IPL_ASSET_URL: "https://api.github.com/repos/cdmn1/triforce-reference-assets/releases/assets/806703704"
+          IPL_EXPECTED_SHA256: "01bbee75b0dbbd615263850f9a0534e4aa73c00346fa93a5ea6aef578f906132"
         run: |
           set -euo pipefail
           if [ -z "${ASSETS_TOKEN:-}" ]; then
@@ -63,7 +66,14 @@ jobs:
             --output "$RUNNER_TEMP/triforce-reference/segaboot.gcm"
           test "$(stat -c '%s' "$RUNNER_TEMP/triforce-reference/segaboot.gcm")" -eq 2097152
           echo "$FIRMWARE_EXPECTED_SHA256  $RUNNER_TEMP/triforce-reference/segaboot.gcm" | sha256sum --check
-          echo "Both private reference assets downloaded and verified."
+          curl --fail --location --retry 3 --retry-delay 2 \
+            --header "Authorization: Bearer $ASSETS_TOKEN" \
+            --header "Accept: application/octet-stream" \
+            "$IPL_ASSET_URL" \
+            --output "$RUNNER_TEMP/triforce-reference/IPL_TRI.bin"
+          test "$(stat -c '%s' "$RUNNER_TEMP/triforce-reference/IPL_TRI.bin")" -eq 2097152
+          echo "$IPL_EXPECTED_SHA256  $RUNNER_TEMP/triforce-reference/IPL_TRI.bin" | sha256sum --check
+          echo "All three private reference assets downloaded and verified."
 
       - name: Extract game reference archive in temporary runner storage
         run: |
@@ -91,6 +101,8 @@ jobs:
             --output "$RUNNER_TEMP/triforce-reference/segaboot-analysis.txt"
           python3 scripts/trace_segaboot.py "$RUNNER_TEMP/triforce-reference/segaboot.gcm" \
             --output "$RUNNER_TEMP/triforce-reference/segaboot-ppc-xrefs.txt"
+          python3 scripts/analyze_ipl.py "$RUNNER_TEMP/triforce-reference/IPL_TRI.bin" \
+            --output "$RUNNER_TEMP/triforce-reference/ipl-analysis.txt"
           mkdir -p dist
           cp "$RUNNER_TEMP/triforce-reference/reference-analysis.txt" dist/
           cp "$RUNNER_TEMP/triforce-reference/powerpc-analysis.txt" dist/
@@ -98,6 +110,7 @@ jobs:
           cp "$RUNNER_TEMP/triforce-reference/segaboot-analysis.txt" dist/
           cp "$RUNNER_TEMP/triforce-reference/segaboot-ppc-xrefs.txt" dist/
           cp "$RUNNER_TEMP/triforce-reference/segaboot-apploader-disasm.txt" dist/
+          cp "$RUNNER_TEMP/triforce-reference/ipl-analysis.txt" dist/
           sha256sum dist/*.txt > dist/SHA256SUMS.txt
 
       - name: Upload metadata reports only
