@@ -581,5 +581,15 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - CI run #436 (run ID `46290867669`): PASS — devkitPPC build, DOL structural validation, four packager unit tests, artifact creation and upload. No compiler warnings or errors were reported.
 - Artifact: [triforce-hello-v15](https://github.com/cdmn1/triforce-ikrg/actions/runs/46290867669/artifacts/15322530192), artifact ID `15322530192`.
 - DOL SHA-256: `b70caae88653a0022cf64638d9fe6b4fc685a3a740bf0ac2e73c5beee7c5bf8d`.
-- Functional test: pending user run in Dolphin 2609b with Triforce Baseboard enabled. Emulator only; do not test on real Triforce hardware.
+- Functional test: user-tested in Dolphin 2609b with Triforce Baseboard enabled. Pressing JVS TEST garbles the display and freezes before entering the System Menu. Dolphin repeatedly logs `ISI exception at 0x01000000`. v15 is a functional regression; do not use it as the working menu-entry candidate.
 - Interpretation: v15 is a diagnostic experiment for the observed SDA mismatch, not yet a complete port of the original reset manager. The JVS TEST → SYSTEM MENU milestone remains independently confirmed.
+
+## 2026-11-29 — v15 regression analysis and v16 BSS wrapper candidate
+
+- v15 functional result: **FAIL / regression**. User reports that pressing JVS TEST garbles the display and freezes before the System Menu appears. Dolphin repeatedly reports instruction-storage exceptions at `0x01000000`.
+- v15 placed its 64-byte wrapper at `0x817FF000`, the final 4 KiB page of a 24 MiB MEM1 address range. Although this is a valid RAM address, the code did not reserve that page. The application allocates its video framebuffer and other runtime objects from MEM1, so overwriting an allocation is a plausible explanation for the immediate display corruption. The exact collision is not confirmed by the supplied log.
+- v16 keeps the same SDA values, OSReboot entry, callsite verification, wrapper instructions, and branch-patching logic, but moves wrapper storage to a 32-byte-aligned static array in the DOL's own BSS. This removes the assumption that the final MEM1 page is free and avoids commandeering the framebuffer/heap region.
+- The wrapper's runtime address is used to calculate both PPC relative branches; the branch range/alignment checks remain active. Cache flush/invalidation is performed on the actual BSS array.
+- No DI command, decoder key, saved-region marker, apploader offset, or TEST detection behavior is changed from v15.
+- Build: v16 CI run pending. Functional test: pending user run in Dolphin 2609b with Triforce Baseboard enabled. Emulator only; do not test on real Triforce hardware.
+- Interpretation: the v15 failure makes the fixed top-of-MEM1 placement unsafe. The framebuffer-overlap explanation is a strong working hypothesis, not a proven diagnosis. v16 tests the same SDA hypothesis with safer storage.
