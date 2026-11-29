@@ -52,7 +52,7 @@ jobs:
           cp scripts/package_triforce_netboot.py dist/package_triforce_netboot.py
           sha256sum dist/triforce-hello-v16.dol dist/package_triforce_netboot.py > dist/SHA256SUMS.txt
           {
-            echo "Triforce TEST-to-System-Menu v16 — Dolphin-only OSReboot SDA test"
+            echo "Triforce TEST-to-System-Menu v16 — Dolphin-only DOL-BSS OSReboot SDA test"
             echo "Commit: $GITHUB_SHA"
             echo "Container: devkitpro/devkitppc:20261102"
             echo "Artifact files:"
