@@ -56,6 +56,25 @@ def inspect(path):
         lines.append(f"FST OFFSET/SIZE/MAX: 0x{fst:X} / {fst_size:,} / {fst_max:,}")
         lines.append(f"HEADER POINTER CHECK: {'PASS' if dol and fst and fst_size and fst + fst_size <= size else 'FAIL'}")
 
+        # BI2 is the 0x2000-byte debug/configuration block at disc offset 0x440.
+        # Low memory 0x800000F4 points to this block; the game reads DebugFlag at +0x0C.
+        if 0x440 + 0x2C <= size:
+            f.seek(0x440)
+            bi2 = f.read(0x2C)
+            fields = struct.unpack_from(">11I", bi2, 0)
+            names = ("DebugMonitorSize", "SimulatedMemorySize", "ArgumentOffset",
+                     "DebugFlag", "TrackLocation", "TrackSize", "CountryCode",
+                     "TotalDisc", "LongFileNameSupport", "PadSpec", "DolLimit")
+            lines.append("BI2 FIELDS:")
+            for name, value in zip(names, fields):
+                lines.append(f"  {name}: 0x{value:08X} ({value})")
+            lines.append(f"BI2 DEBUG FLAG: {fields[3]} " +
+                         ("(normal boot)" if fields[3] == 0 else
+                          "(debug branch 2/3)" if fields[3] in (2, 3) else
+                          "(other debug/configuration value)"))
+        else:
+            lines.append("BI2: missing/truncated")
+
         # Apploader header and executable extent.
         if 0x2460 <= size:
             f.seek(0x2440)
