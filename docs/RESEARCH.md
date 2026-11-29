@@ -365,7 +365,7 @@ The full low-level trace resolves an important distinction. VS2002's gameplay TE
 - 0x80052950 reads the 0x20-byte apploader header from media-board byte offset 0x2440 into 0x800B2A00, then reads the body directly to 0x81300000 from offset 0x2440+0x20+header[0x14], with length aligned from header[0x18].
 - It invalidates the instruction cache for 0x81300000, synchronizes, then calls 0x80052934. That trampoline is exactly sync; isync; mtlr r3; blr, so it branches to the loaded apploader at 0x81300000.
 
-This explains firmware re-entry rather than a direct game-side test-menu flag: SegaBoot registers the 256-byte wake region, performs shutdown, and issues the media-board DI read at 0x2440. With 0x811FFF00==1 and the SegaBoot signature guard absent, AMMediaboard maps the segaboot.gcm firmware buffer and serves firmware instead of DIMM data. Control returns to the System Menu; selecting ENTER GAME TEST then launches the selected game in its test mode. The saved-region marker is a firmware-remap trigger, not itself the game's GAME TEST flag.
+This explains firmware re-entry rather than a direct game-side test-menu flag: SegaBoot registers the 256-byte wake region, performs shutdown, and issues the media-board DI read at 0x2440. With 0x811FFF00==1 and the SegaBoot signature guard absent, AMMediaboard maps the segaboot.gcm firmware buffer and serves firmware instead of DIMM data. Control returns to the System Menu; selecting ENTER GAME TEST then launches the selected game in its test mode. The saved-region marker is definitely the firmware-remap trigger; whether CApp also consumes its first word as boot configuration is being checked separately.
 
 
 
