@@ -544,7 +544,7 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - Original game-side loader `0x801CB724` performs additional setup before reading the SegaBoot apploader. It submits the 0x20-byte header read and aligned trailer read through the asynchronous DI request function `0x8022DDE0`; requests are queued by `0x8022EBF4` and processed by `0x8022D0A0`.
 - Original GC-AM DI completion handler `0x801C6A20` acknowledges the DI cover/status register at `0xCC006004` by reading and writing it back when handling a completed request.
 - v13 instead polls DI DMA control directly. It pre-clears `0xCC006004` before the read but did not perform the original completion-time acknowledgement. This is a confirmed implementation difference; whether it caused the post-menu title-launch crash is not yet proven.
-- The previous DI decoder-key desynchronization idea remains unproven. The Dolphin log label `Unhandled Media Board Command` refers to a different protocol layer and is not sufficient evidence of a DI key mismatch.
+- The earlier interpretation of `Unhandled Media Board Command` as a separate protocol layer was too broad. Dolphin 2609b's `AMMediaboard::ExecuteCommand` first XOR-decodes all three DI command words with its evolving GC-AM key triple, then extracts and dispatches the decoded opcode. Therefore, an unhandled opcode can mean either a valid GC-AM opcode missing from Dolphin's implementation or a key-state mismatch that transformed the command into an unexpected value. The log alone does not distinguish these cases.
 - Reusable notes added to `docs/TRIFORCE_TEST_BUTTON_HANDOFF.md`.
 
 ## 2026-11-29 — v14 GC-AM DI completion acknowledgement candidate built
@@ -554,6 +554,16 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - CI run #426 (run ID `46270203452`): PASS — devkitPPC build, DOL structural validation, four packager unit tests, artifact creation and upload.
 - Artifact: [triforce-hello-v14](https://github.com/cdmn1/triforce-ikrg/actions/runs/46270203452/artifacts/15314175278), artifact ID `15314175278`.
 - DOL SHA-256: `76e6572f372e4b0a34aa9cb901bcbd5035c60d46673d0a0fb1e0e3cde817fcd4`.
-- Functional test: pending user run in Dolphin 2609b with Triforce Baseboard enabled. Emulator only; do not test on real Triforce hardware.
-- Interpretation: v14 tests one specific, source-supported difference in DI completion handling. It does not yet reproduce the original asynchronous DI request queue or the complete two-pass shutdown manager.
+- Functional test: user tested in Dolphin 2609b with Triforce Baseboard enabled; the result is the same post-menu exception as v13. The menu-entry milestone remains confirmed. Emulator only; do not test on real Triforce hardware.
+- Resulting log: `app booted from bootrom`, followed by unhandled GC-AM DI command values `0xC6000000`, `0xBE000000`, and `0x3E000000`; after `OSReboot`, Dolphin reports `SRR0=0`, `LR=0x81300818`, with stack return addresses `0x81300380` and `0x81300028`.
+- Interpretation: post-completion acknowledgement alone is not the cause/fix. The next investigation is the original encoder/key evolution and the bootrom/SegaBoot reboot command sequence, not another variation of the `0xCC006004` acknowledgement.
+
+## 2026-11-29 — v14 post-menu failure: GC-AM opcode/key-state investigation
+
+- v14 reproduces the v13 outcome: JVS TEST enters the Triforce SYSTEM MENU, but exiting the menu still reaches the bootrom path and then crashes with an instruction fetch from address zero. The same saved return address `LR=0x81300818` and secondary-loader stack region recur; v14's exact log values are `0xC6000000`, `0xBE000000`, and `0x3E000000`.
+- Dolphin 2609b source (`Source/Core/Core/HW/DVD/AMMediaboard.cpp`, `AMMediaboard::ExecuteCommand`) XOR-decodes `dicmd_buf[0..2]` with `s_gcam_key_a/b/c` before extracting the DI opcode. The reported values are therefore decoded command bytes, not raw pre-decryption words.
+- Dolphin's current DI dispatcher handles Inquiry `0x12`, Read `0xA8`, Write `0xAA`, and Execute `0xAB`; the three logged opcodes fall through its unhandled-command branch. This establishes that Dolphin does not handle those decoded values, but it does not establish whether they are valid Triforce commands or artifacts of a key-state mismatch.
+- The original VS2002 command encoder at `0x801C744C` generates an odd PRNG seed through `0x801C7928`, multiplies each of the three key words by that seed, stores the evolved key triple, XORs the three command words, and writes them to DI registers. v13/v14 instead use seed `1` and cache the key triple once for both direct reads. Seed `1` is odd and leaves keys unchanged, but the original sequence is still a concrete behavioral difference worth tracing across the handoff and subsequent OSReboot.
+- v14's `0xCC006004` completion acknowledgement did not change the post-menu outcome. Do not keep treating the earlier media-board log wording as proof of a separate protocol layer or as proof of key desynchronization.
+- No v15 behavior change has been selected yet. First trace the decoded command/key state across the custom reads, SegaBoot, and OSReboot, and identify whether the bootrom is issuing valid unsupported commands or receiving incorrectly decoded commands.
 
