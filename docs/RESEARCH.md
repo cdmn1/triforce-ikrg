@@ -365,7 +365,7 @@ The full low-level trace resolves an important distinction. VS2002's gameplay TE
 - 0x80052950 reads the 0x20-byte apploader header from media-board byte offset 0x2440 into 0x800B2A00, then reads the body directly to 0x81300000 from offset 0x2440+0x20+header[0x14], with length aligned from header[0x18].
 - It invalidates the instruction cache for 0x81300000, synchronizes, then calls 0x80052934. That trampoline is exactly sync; isync; mtlr r3; blr, so it branches to the loaded apploader at 0x81300000.
 
-This explains the normal game reload: SegaBoot registers the 256-byte wake region, performs its shutdown sequence, reads the apploader through the media-board DI path, and transfers control to the apploader. The apploader then performs the normal game load; the preserved marker is available to the game, which enters its own GAME TEST menu. The user's already-confirmed Dolphin result matches this static path.
+This explains firmware re-entry rather than a direct game-side test-menu flag: SegaBoot registers the 256-byte wake region, performs shutdown, and issues the media-board DI read at 0x2440. With 0x811FFF00==1 and the SegaBoot signature guard absent, AMMediaboard maps the segaboot.gcm firmware buffer and serves firmware instead of DIMM data. Control returns to the System Menu; selecting ENTER GAME TEST then launches the selected game in its test mode. The saved-region marker is a firmware-remap trigger, not itself the game's GAME TEST flag.
 
 
 
