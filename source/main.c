@@ -33,11 +33,13 @@ static GXRModeObj *rmode;
 #define SEGABOOT_SDA  0x81317FE0u
 #define OSREBOOT_CALLSITE 0x81300384u
 #define OSREBOOT_ENTRY    0x81300604u
-#define OSREBOOT_WRAPPER  0x817FF000u
 
 static u8 apploader_header[0x20] __attribute__((aligned(32)));
 static u32 si_out[32] __attribute__((aligned(32)));
 static u32 si_in[32] __attribute__((aligned(32)));
+
+// Storage belongs to this DOL's BSS, not an assumed-free page at MEM1's top.
+static u32 osreboot_wrapper[16] __attribute__((aligned(32)));
 
 static int baseboard_jvs_transfer(const u8 *frame, u8 frame_length)
 {
@@ -144,15 +146,12 @@ static u32 ppc_branch_link(u32 from, u32 to)
 static int patch_segaboot_osreboot_sda(void)
 {
     volatile u32 *const callsite = (volatile u32 *)OSREBOOT_CALLSITE;
-    volatile u32 *const wrapper = (volatile u32 *)OSREBOOT_WRAPPER;
+    volatile u32 *const wrapper = (volatile u32 *)osreboot_wrapper;
+    const u32 wrapper_address = (u32)osreboot_wrapper;
 
     // The verified SegaBoot 3.10.2 trailer has a single direct call to
     // OSReboot at 0x81300384 (BL 0x81300604 = 0x48000281).
     if (*callsite != 0x48000281u)
-        return 0;
-
-    // Require at least 24 MiB MEM1: the wrapper occupies its final page.
-    if (*(volatile u32 *)0x80000028u < 0x01800000u)
         return 0;
 
     const u32 wrapper_words[16] = {
@@ -176,8 +175,8 @@ static int patch_segaboot_osreboot_sda(void)
 
     u32 code[16];
     memcpy(code, wrapper_words, sizeof(code));
-    code[9] = ppc_branch_link(OSREBOOT_WRAPPER + 9u * 4u, OSREBOOT_ENTRY);
-    const u32 call_branch = ppc_branch_link(OSREBOOT_CALLSITE, OSREBOOT_WRAPPER);
+    code[9] = ppc_branch_link(wrapper_address + 9u * 4u, OSREBOOT_ENTRY);
+    const u32 call_branch = ppc_branch_link(OSREBOOT_CALLSITE, wrapper_address);
     if (code[9] == 0 || call_branch == 0)
         return 0;
 
@@ -186,8 +185,8 @@ static int patch_segaboot_osreboot_sda(void)
 
     *callsite = call_branch;
 
-    DCFlushRange((void *)OSREBOOT_WRAPPER, sizeof(code));
-    ICInvalidateRange((void *)OSREBOOT_WRAPPER, sizeof(code));
+    DCFlushRange((void *)osreboot_wrapper, sizeof(code));
+    ICInvalidateRange((void *)osreboot_wrapper, sizeof(code));
     DCFlushRange((void *)OSREBOOT_CALLSITE, 4);
     ICInvalidateRange((void *)OSREBOOT_CALLSITE, 4);
     __asm__ volatile("sync\nisync" ::: "memory");
@@ -304,11 +303,11 @@ static void enter_triforce_system_menu(void)
         while (1) VIDEO_WaitVSync();
     }
 
-    // v15 diagnostic: the v14 exception context had r2=0x81320F20 and
-    // r13=0x81320C40, while SegaBoot's startup sets r2=0x81317FA0 and
-    // r13=0x81317FE0. Its OSReboot state is at r13-0x7F58 (0x81310088).
-    // Route the one OSReboot call through a wrapper that temporarily restores
-    // SegaBoot's SDA2/SDA, then restores the caller's r2/r13 on return.
+    // v16 diagnostic: route the one OSReboot call through a wrapper stored
+    // in this DOL's aligned BSS. This avoids overwriting an assumed-free page
+    // at the top of MEM1, which may contain the allocated video framebuffer.
+    // The wrapper temporarily restores SegaBoot's SDA2/SDA, then restores
+    // the caller's r2/r13 if OSReboot returns.
     if (!patch_segaboot_osreboot_sda())
     {
         printf("\x1b[22;0HOSReboot SDA wrapper install failed");
@@ -354,9 +353,9 @@ int main(int argc, char **argv)
         VIDEO_WaitVSync();
 
     printf("\x1b[2J");
-    printf("\x1b[2;0HTRIFORCE TEST -> SYSTEM MENU v15");
+    printf("\x1b[2;0HTRIFORCE TEST -> SYSTEM MENU v16");
     printf("\x1b[3;0H--------------------------------------");
-    printf("\x1b[5;0HTEST uses the GC-AM SegaBoot apploader hand-off + OSReboot SDA wrapper.");
+    printf("\x1b[5;0HTEST uses the GC-AM SegaBoot hand-off + DOL-BSS SDA wrapper.");
     printf("\x1b[6;0HNo generic SYS_ResetSystem call is used.");
     printf("\x1b[8;0HInitializing JVS node address...");
 
