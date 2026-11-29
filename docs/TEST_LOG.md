@@ -483,3 +483,13 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - The constructor reads the first word from the buffer at 0x8000C76C. If it equals 1, it writes 1 to CApp+0x2C4; otherwise it writes 0. This is the same CApp mode flag set by the ENTER GAME TEST action.
 - Therefore the saved-region marker has two linked roles: it triggers the AMMediaboard firmware remap on the DI read at 0x2440, and after SegaBoot reloads it is restored as CApp boot configuration. CApp initialization sees this+0x2C4=1 and selects the CTestMain child path at 0x8000EE7C instead of the normal child at 0x8000DF68, restoring the test-mode state requested by ENTER GAME TEST. The final visible transition still needs one Dolphin observation to distinguish direct game-test launch from returning to a System Test menu state.
 - Evidence: SegaBoot constructor/boot-config run #155, https://github.com/cdmn1/triforce-ikrg/actions/runs/46215699852; the updated per-word DOL disassembly run #156 will provide full routine windows.
+
+
+## 2026-11-29 — v12 TEST-button System Menu candidate built
+
+- User reconfirmed that selecting the specific SegaBoot menu item ENTER GAME TEST launches the Virtua Striker 2002 game-specific GAME TEST mode. This observation is closed; do not ask for it again.
+- User-confirmed gameplay input behavior remains: JVS TEST (`system_inputs` bit `0x80`) is the input that should return to the Triforce SYSTEM MENU.
+- Updated `source/main.c` so the JVS TEST bit, not Player 1 START, triggers the reset path. The code writes `1` to `0x811FFF00`, flushes the marker, executes `sync`, and calls `SYS_ResetSystem(SYS_RESTART, 0, TRUE)`.
+- Updated the build workflow artifact to `triforce-hello-v12` and updated the RVZ candidate workflow to embed the v12 DOL.
+- CI run #401 (run ID `46264376175`) passed devkitPPC compilation, DOL structural validation, packager unit tests, and artifact upload. Artifact ID `15311675329`.
+- This confirms the v12 DOL builds; it does not yet confirm that its cold reset lands in the Triforce SYSTEM MENU. The remaining validation is the Dolphin 2609b boot test of the v12 candidate image. Do not run this experimental reset candidate on real Triforce hardware.
