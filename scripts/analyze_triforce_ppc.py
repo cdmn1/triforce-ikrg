@@ -156,10 +156,10 @@ def main():
     for high_addr, access_addr, kind in reset_direct_accesses[:80]:
         lines.append(f"0x{high_addr:08X} -> 0x{access_addr:08X} [{kind}]")
     instruction_by_address = {insn.address: insn for insn in all_instructions}
-    # Re-check the BI2 DebugFlag branch at the VS2002 entrypoint.
-    # 0x800000F4 points to BI2; its +0x0C DebugFlag selects values 2/3.
+    # Re-check the BI2 DebugMonitorSize branch at the VS2002 entrypoint.
+    # 0x801C7F08 copies BI2+0x00 to low-memory 0x800030E8; the entrypoint tests 2/3.
     lines.append("")
-    lines.append("VS2002 BI2 DEBUG-FLAG HANDLER TARGETS:")
+    lines.append("VS2002 BI2 DEBUG-MONITOR-SIZE HANDLER TARGETS:")
     for target in (0x801EABD0, 0x801EAD10, 0x801EB440, 0x7FE0ACD0):
         lines.append(f"TARGET 0x{target:08X}: " +
                      ("present as decoded DOL instruction" if target in instruction_by_address
