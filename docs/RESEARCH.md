@@ -390,7 +390,7 @@ The VS2002 startup trace closes the other side of the preserved-region contract:
 
 This confirms the symmetric architecture at both ends: the game and SegaBoot each preserve the same 256-byte region, publish its bounds at `0x812FDFF0/0x812FDFEC`, load the media-board apploader from DI offset `0x2440`, and transfer control to it. The game-side and firmware-side code use different wrappers but the same hand-off memory layout and apploader destination.
 
-The VS2002 entrypoint also reads the OSExecParams pointer at `0x800000F4` and checks its field at `+0x0C` for values 2/3 before invoking an OS-supplied callback pointer. This is consistent with the boot-mode dispatch described by OpenGP; the callback itself lives outside the DOL and is not statically decoded here.
+The VS2002 entrypoint also has a separate debug-monitor path: startup 0x801C7F08 copies BI2 DebugMonitorSize (BI2+0x00) to low-memory 0x800030E8; entrypoint 0x80003140 calls the DOL-local handler 0x801EABD0 only when that value is 2 or 3. This is unrelated to the saved-region/game-test hand-off.
 
 CI evidence: game startup/apploader trace run #129, https://github.com/cdmn1/triforce-ikrg/actions/runs/46196283880, metadata-only artifact 15283807554. Firmware and game payloads remain excluded.
 
@@ -466,16 +466,17 @@ The full loader disassembly also identifies the two GC-AM DI command types used 
 This matches Dolphin's `AMMBDICommand::Inquiry` and `AMMBDICommand::Read` handlers: Inquiry clears the firmware map, while Read accesses the currently selected DIMM/firmware source. The raw hardware DI command `0x2A` seen in `0x8130904C` is a separate command and is not the GC-AM Inquiry or Read opcode.
 
 
-## VS2002 game apploader decoded; remaining boot-mode callback is external (2026-11-28)
+## VS2002 BI2 debug-monitor branch and Triforce IPL corrected (2026-11-29)
 
-The supplied VS2002 image's own standard apploader is now decoded:
+The previous note that 0x800000F4 was an OSExecParams pointer and that the game called an external callback at 0x7FE0ACD0 was incorrect. The instruction-level findings are:
 
-- Header date `2001/12/07`; entrypoint `0x81200194`; code size `0x1554`; trailer size `0xFEC8`; body begins at GCM offset `0x2460` and is loaded at `0x81200000`.
-- The entrypoint returns the standard callbacks: init `0x812001BC`, main `0x8120049C`, close `0x81200D40`.
-- The main callback parses FST/DOL metadata, supplies the DOL sections for the secondary loader to read, and updates low-memory boot fields including `0x800000E8`, `0x800000EC`, `0x800000F0`, and `0x800000F4`.
-- No direct references to `0x811FFF00`, `0x812FDFF0`, or `0x812FDFEC` occur in the apploader body. The game OS startup routine `0x801C7F08` is the consumer of the saved-region bounds, as already established.
-- The DOL entrypoint at `0x80003140` reads the OSExecParams pointer at `0x800000F4`; if the field at `+0x0C` is 2 or 3, it invokes an OS-supplied callback pointer at `0x7FE0ACD0` before entering the game main path. `0x7FE0ACD0` is outside the supplied VS2002 DOL and SegaBoot DOL images.
+- 0x800000F4 points to the GCM BI2 block. Startup routine 0x801C7F08 copies BI2 DebugMonitorSize (BI2+0x00) into low-memory 0x800030E8. The entrypoint at 0x80003140 checks that low-memory value, not BI2 DebugFlag at +0x0C.
+- Values 2/3 branch to 0x801EABD0, which is inside the supplied VS2002 DOL. The lis/addi pair at 0x800031C0/0x800031C4 computes 0x801EABD0, not 0x7FE0ACD0.
+- 0x801EABD0 saves processor context to 0x805652F8, calls 0x801EAD10 to capture segment registers, BATs and special-purpose registers, then calls 0x801EB440 to install a MetroTRK exception-handler configuration. Its strings identify GDEV and AMC DDH hardware. This is a debug-monitor setup path, not the System Menu GAME TEST callback.
+- The supplied GCM's BI2 at disc offset 0x440 has DebugMonitorSize=0 and DebugFlag=0; the 2/3 debug-monitor branch is therefore inactive for this image.
+- 0x7FE0ACD0 is a separate address in the Triforce IPL ROM. The historical MAME Triforce map places the 2 MiB ROM at 0x7FE00000, making this file offset 0xACD0. After applying Dolphin's CEXIIPL::Descrambler algorithm, the bytes there decode as a string/path-matching helper, not the VS2002 entrypoint target.
+- IPL_TRI.bin is present in the same private reference-assets release as segaboot.gcm. It is 2 MiB and matches the known Triforce IPL checksums: SHA-256 01bbee75b0dbbd615263850f9a0534e4aa73c00346fa93a5ea6aef578f906132, SHA-1 c3cb7227e4dbc2af861e76d00cb59726105a2e4c, CRC32 D1883221. Dolphin's descrambler processes file offset 0x100 for 0x1AFE00 bytes; the decoded strings include GCAM BOOTROM v0.2 and media-board boot diagnostics.
 
-This is the remaining boundary for exact game-test mode reconstruction. The user-visible path is already confirmed in Dolphin, and OpenGP documents the general BootDispatcher/saved-region behavior, but the callback implementation itself resides in the Triforce OS/boot firmware. The current private reference-assets release contains the VS2002 archive and `segaboot.gcm`, but not `IPL_TRI.bin` or an equivalent OS firmware dump. Further static tracing of the exact callback requires that missing firmware image (or a memory dump containing `0x7FE0ACD0`).
+The earlier external-callback blocker is closed as a false lead. The actual System Menu ENTER GAME TEST route remains the separate saved-region marker and media-board apploader reload path already traced and confirmed by the user. Continue tracing the saved-region startup helpers; do not conflate the BI2 debug-monitor path with game-test entry.
 
-CI evidence: VS2002 apploader analysis run #138, https://github.com/cdmn1/triforce-ikrg/actions/runs/46198534396, artifact 15284239740. The apploader report is metadata/disassembly only; the game image itself remains excluded.
+CI evidence: IPL descramble/callback inspection runs #144-#145, https://github.com/cdmn1/triforce-ikrg/actions/runs/46214600420 and https://github.com/cdmn1/triforce-ikrg/actions/runs/46214755063; VS2002 target and routine runs #146-#149, https://github.com/cdmn1/triforce-ikrg/actions/runs/46214962025 and https://github.com/cdmn1/triforce-ikrg/actions/runs/46215097381; BI2 field report #147, https://github.com/cdmn1/triforce-ikrg/actions/runs/46215021616; IPL checksum cross-check #150, https://github.com/cdmn1/triforce-ikrg/actions/runs/46215213129. Reports contain metadata/disassembly only; the private game and firmware payloads remain excluded.
