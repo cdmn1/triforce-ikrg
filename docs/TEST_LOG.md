@@ -501,3 +501,14 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - Final clean CI run #405 (run ID `46264598213`) completed successfully with no compiler warnings, DOL validation PASS, all four packager unit tests PASS, and artifact upload PASS.
 - Artifact ID `15312010147`; SHA-256 of uploaded ZIP: `e6a37c113bf04db8162295a086ec1a9685400a9666d0ad31f6a80122a796cab5`.
 - Functional reset-to-System-Menu behavior remains untested until the v12 candidate is run in Dolphin 2609b.
+
+
+## 2026-11-29 — v12 TEST input detected, but reset hand-off failed
+
+- User-tested in Dolphin 2609b with Triforce Baseboard enabled: pressing JVS TEST in v12 enters the probe's TEST action, but no System Menu transition occurs.
+- v12 log at the button press: `PI_RESET_CODE: 00000003`, followed by `PI_RESET_CODE: 00000000`; the excerpt contains no `OSReboot for GC-AM`, apploader initialization, or SegaBoot entry.
+- User's known-good VS2002 TEST sequence logs a full GC-AM reboot: `OSReboot for GC-AM`, apploader initialization, `PI_RESET_CODE: 00000007`, then `Entering Sega Boot` / SegaBoot startup. JVS TEST detection is therefore not the failing part; the v12 post-input reset mechanism is.
+- Correction: v12 incorrectly used libogc `SYS_ResetSystem(SYS_RESTART, 0, TRUE)` as a substitute for the game's Triforce-specific reset manager. That API invokes libogc's generic GameCube reset path; it does not reproduce the VS2002 saved-region registration, GC-AM media-board apploader reads, and apploader execution.
+- Reference DOL disassembly confirms the VS2002 path: `0x801C6598` creates/copies the 256-byte wake region to `0x811FFF00`, registers `[0x811FFF00, 0x81200000)` via `0x801CB8E4`, then calls `0x801CBA40(0,0,0)`. The reset manager eventually invokes `0x801CB724`, which sets low-memory `0x800030E2=1`, obtains the registered bounds, and submits asynchronous GC-AM DI reads beginning at byte offset `0x2440` (first 0x20-byte apploader header, then the aligned apploader body). It invalidates the loaded code and transfers execution to the loaded apploader at `0x81300000` via `0x801CB6D8`.
+- The DI command encoder at `0x801C744C` XOR-encodes command words using evolving keys and writes them to DI registers `0xCC006008`, `0xCC00600C`, and `0xCC006010`. The generic libogc DVD read API is not equivalent to this Triforce command path.
+- Next implementation must reproduce the GC-AM encoded DI/apploader hand-off, not try another generic `SYS_ResetSystem` reset-code variant. No real-hardware testing is authorized for this experimental path.
