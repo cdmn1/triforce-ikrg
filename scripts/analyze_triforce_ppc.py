@@ -235,7 +235,6 @@ def main():
                      ("present" if target in instruction_by_address else "not decoded"))
         if target not in instruction_by_address:
             continue
-        ordered_addresses = sorted(instruction_by_address)
         at = ordered_addresses.index(target)
         starts = [a for a in ordered_addresses[max(0, at - 256):at + 1]
                   if instruction_by_address[a].mnemonic == "stwu"
@@ -1093,7 +1092,6 @@ def main():
     lines.append("")
     lines.append(f"LOGICAL TEST/SERVICE MASK CANDIDATES: {len(logical_mask_candidates)}")
     if logical_mask_candidates:
-        ordered_addresses = sorted(instruction_by_address)
         emitted = set()
         for center_insn in logical_mask_candidates[:80]:
             at = ordered_addresses.index(center_insn.address)
@@ -1104,7 +1102,6 @@ def main():
                     lines.append(f"0x{insn.address:08X}: {insn.mnemonic} {insn.op_str}")
 
     if string_refs:
-        ordered_addresses = sorted(instruction_by_address)
         lines.append("")
         lines.append("CODE AROUND TEST-MENU STRING REFERENCES (±12 instructions):")
         emitted = set()
