@@ -113,22 +113,6 @@ def main():
             lines += ["", f"{label} DISASSEMBLY (file+0x{off:X}, VA 0x{va:08X}):"]
             for x in md.disasm(bytes(rom[off:off+length]), va):
                 lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str}")
-    # Crash PCs/LRs from the user's v13/v14 Dolphin reports map directly
-    # into the IPL body copied to 0x81300000. Disassemble these locations
-    # independently: the main linear sweep can stop early at embedded data.
-    crash_targets = (
-        (0xE4C, 0x8130062C, 0x180, "V14 R0 / SUSPECT TARGET"),
-        (0x1038, 0x81300818, 0x180, "V13/V14 SAVED LR"),
-        (0xBA0, 0x81300380, 0x180, "SECONDARY STACK RETURN"),
-        (0x848, 0x81300028, 0x100, "SECONDARY STACK RETURN"),
-    )
-    lines += ["", "CRASH-ADDRESS IPL DISASSEMBLY (independent targeted sweeps):"]
-    for off, va, length, label in crash_targets:
-        lines += ["", f"{label}: file+0x{off:X}, VA=0x{va:08X}, length=0x{length:X}"]
-        if off + length <= len(rom):
-            for x in md.disasm(bytes(rom[off:off+length]), va):
-                lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str}")
-
     # The Triforce IPL ROM is mapped at 0x7FE00000 (MAME Triforce map).
     # Thus callback VA 0x7FE0ACD0 is exactly file offset 0xACD0.
     callback_off = 0xACD0
