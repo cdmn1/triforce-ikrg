@@ -499,3 +499,20 @@ The reference DOL's call chain is more specific:
 The game-side DI command encoder at `0x801C744C` obtains an odd 16-bit seed, combines it with the command ID, XORs the three command words against evolving keys, advances those keys by multiplication with the seed, and writes the encoded words to `0xCC006008`, `0xCC00600C`, and `0xCC006010`. The async read API at `0x8022DDE0` queues the request; it is not equivalent to libogc `DVD_LowRead`.
 
 Implementation decision: do not try alternate `SYS_ResetSystem` reset types or hard-code a different `PI_RESET_CODE`. Reproduce the GC-AM DI request/async completion/apploader transfer. Continue using Dolphin only until that path is verified.
+
+
+## SegaBoot primary apploader metadata and v13 hand-off (2026-11-29)
+
+The private, checksum-verified `segaboot.gcm` primary apploader header at byte offset `0x2440` has now been parsed in CI:
+
+- Date: `2003/09/04`
+- Header entry field: `0x812002A4`
+- Code size: `0x1880` (6,272 bytes)
+- Trailer size: `0x11568` (71,016 bytes)
+- Trailer aligned read size: `0x11580`
+- Trailer source offset: `0x2440 + 0x20 + 0x1880 = 0x3CE0`
+- Load address: `0x81300000`
+
+This exactly matches the already-disassembled secondary SegaBoot loader: file offset `0x3CE0`, body length `0x11568`, aligned read length `0x11580`, load address `0x81300000`. The game's reset helper reads the 0x20-byte primary header at `0x2440`, then reads this aligned trailer from `0x3CE0` to `0x81300000` and branches to the loaded secondary loader. That secondary loader issues GC-AM Inquiry `0x12` to clear Dolphin's firmware map, then reads the selected game's apploader from DI offset `0x2440` and continues the normal boot sequence.
+
+The v13 DOL now reproduces this specific hand-off using the same read-only Triforce DI read command as the user-tested v08 map probe (command `0xA8`, odd seed 1, decoder keys from cached MEM1 addresses `0x80000000/04/08`, DMA control `0x7`). Before reading, it writes the 256-byte wake marker at `0x811FFF00`, publishes the saved-region bounds at `0x812FDFF0`/`0x812FDFEC`, and sets `0x800030E2=1`. It then reads the header, derives the trailer offset/length from the header, reads the trailer to `0x81300000`, invalidates caches, and transfers execution to the secondary loader. This deliberately replaces the failed generic libogc `SYS_ResetSystem` approach. v13 is compiled and structurally validated in CI; the functional Dolphin 2609b result is still pending. Dolphin only; do not test this experimental path on real hardware.
