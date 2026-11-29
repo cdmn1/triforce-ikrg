@@ -1,0 +1,82 @@
+# Triforce JVS TEST → SYSTEM MENU hand-off milestone
+
+**Status: achieved in Dolphin; title relaunch remains a separate unresolved issue.**
+
+This document records the first user-confirmed implementation milestone for a reusable Triforce TEST-button-to-System-Menu hand-off. It is intended as a reference for future Triforce homebrew and porting projects. It describes what has actually been demonstrated, the reference firmware/game sequence, and the boundaries that must not be overstated.
+
+## Verified outcome
+
+- Project: `cdmn1/triforce-ikrg`
+- Candidate: `triforce-hello-v13`
+- Source commit: `59fc27bc17c2fca0503a5503f9bf178bb7cec728`
+- CI run: [#415](https://github.com/cdmn1/triforce-ikrg/actions/runs/46266270625)
+- Artifact: [triforce-hello-v13](https://github.com/cdmn1/triforce-ikrg/actions/runs/46266270625/artifacts/15311822525)
+- Artifact ID: `15311822525`
+- Artifact ZIP SHA-256: `5c373732d81cb2c9e1c8d0bd551d70f5cde1b96fa721da57d47f0c5a605aec8e`
+- Emulator: Dolphin 2609b, Triforce Baseboard enabled.
+- User-confirmed behavior: pressing the JVS TEST button in the v13 candidate enters the Triforce SYSTEM MENU.
+
+**This is a functional pass for the TEST → SYSTEM MENU transition.** It is not a full game-launch/relaunch pass and is not a real-hardware validation.
+
+## What v13 demonstrated
+
+The v13 DOL detects JVS TEST and performs a Triforce-specific hand-off rather than calling the generic libogc `SYS_ResetSystem` API.
+
+At a high level, the implementation:
+
+1. Detects JVS system-input bit `0x80` (TEST).
+2. Writes a 256-byte wake/saved-region block at `0x811FFF00`, with the first word set to `1`.
+3. Publishes saved-region bounds at `0x812FDFF0` and `0x812FDFEC`.
+4. Sets low-memory flag `0x800030E2 = 1`.
+5. Performs read-only GC-AM DI reads using the decoder-key words at `0x80000000`, `0x80000004`, and `0x80000008` (v13's read helper uses seed 1).
+6. Reads the SegaBoot apploader header from media-board byte offset `0x2440`.
+7. Uses the header values to load the secondary loader from byte offset `0x3CE0` into `0x81300000` (body size `0x11568`, aligned transfer `0x11580`).
+8. Invalidates/synchronizes instruction cache state and transfers control to the loaded secondary loader.
+
+The v13 implementation reproduces the final header/body-load-and-branch stage of the VS2002 game-side helper at `0x801CB724`. It does **not** reproduce the full original shutdown-manager/callback chain.
+
+## Reference sequence recovered from Virtua Striker 2002
+
+Static analysis of the original VS2002 DOL established this reference path:
+
+- JVS TEST is read from system-input bit `0x80` and mapped to an internal TEST-pending state.
+- Gameplay handler `0x80054620` sees TEST pending while the game's Test Menu is inactive.
+- The handler constructs a 256-byte saved-region structure, sets its first word to `1`, and calls `0x801C6598`.
+- `0x801C6598` copies the block to `0x811FFF00`, registers the interval `[0x811FFF00, 0x81200000)` through `0x801CB8E4`, and calls the reset/shutdown manager `0x801CBA40(0,0,0)`.
+- The shutdown manager eventually reaches `0x801CB724`. That routine sets `0x800030E2 = 1`, submits GC-AM DI reads beginning at offset `0x2440`, loads the apploader body at `0x81300000`, invalidates code cache, and branches to the loaded code through `0x801CB6D8`.
+- The marker and registered range preserve the 256-byte hand-off region across startup memory clearing. SegaBoot restores the saved region into its CApp boot configuration; a first word of `1` selects its test-mode child path.
+
+This sequence is a valuable implementation reference, but game-side helpers and callback ordering may differ between titles. Do not assume every Triforce game uses the same addresses or exactly the same input policy.
+
+## Why the generic reset attempt was rejected
+
+v12 detected the TEST input but called libogc `SYS_ResetSystem(SYS_RESTART, 0, TRUE)`. Its observed reset code did not produce the GC-AM reboot/apploader/SegaBoot sequence. The original game's path uses saved-region registration plus the Triforce media-board apploader hand-off; a generic GameCube reset call is not an equivalent substitute.
+
+For future projects, treat the GC-AM hand-off as a distinct platform operation. Do not replace it with a generic console reset API unless independently proven for the target environment.
+
+## Important distinction: menu entry vs. title relaunch
+
+The user confirmed that v13 pressing JVS TEST enters the Triforce SYSTEM MENU. After exiting the menu, the Triforce boot animation played, but Dolphin then reported an unhandled exception during title launch:
+
+- GC-AM log included `Unhandled Media Board Command:26000000` and later `Unhandled Media Board Command:0e000000`.
+- Exception: instruction fetch from address `0x00000000`, with `SRR0=0x00000000` and `LR=0x81300818`.
+- Stack addresses included `0x81300380` and `0x81300028`, within the secondary loader loaded at `0x81300000`.
+
+This failure occurs after the System Menu has been entered, in the subsequent selected-title launch path. It does not undo the demonstrated TEST → SYSTEM MENU milestone. The precise cause is still under investigation; DI decoder-key/state synchronization and differences caused by bypassing the original shutdown callbacks are investigation hypotheses, not established root causes.
+
+## Reuse guidance for future projects
+
+- Use JVS system TEST bit `0x80` as the input signal when the title's JVS mapping confirms it.
+- Preserve the 256-byte saved-region marker and publish the correct bounds when using the saved-region hand-off model.
+- Treat `0x800030E2`, the saved-region pointer globals, and the media-board DI/apploader sequence as a coordinated protocol, not unrelated magic writes.
+- Use GC-AM encoded DI commands and the correct evolving decoder-key state. Do not substitute ordinary DVD reads.
+- Read the apploader header and use its fields; do not hard-code a loader body size/address for unrelated firmware or title versions.
+- Preserve cache invalidation and execution synchronization before branching to freshly loaded PowerPC code.
+- Prefer the original title's shutdown manager and callback chain when porting an existing game. v13's direct loader-stage reproduction is proven to reach the menu, but its post-menu title relaunch is not yet proven.
+- Validate in Dolphin Triforce Baseboard mode first. This milestone has **not** been tested on real Triforce hardware; do not treat it as hardware certification.
+
+## Evidence and related records
+
+- Detailed chronological evidence: [docs/TEST_LOG.md](TEST_LOG.md), entries dated 2026-11-28 and 2026-11-29.
+- v13 source commit: [59fc27bc17c2fca0503a5503f9bf178bb7cec728](https://github.com/cdmn1/triforce-ikrg/commit/59fc27bc17c2fca0503a5503f9bf178bb7cec728).
+- v13 CI run and artifact: [Actions run #415](https://github.com/cdmn1/triforce-ikrg/actions/runs/46266270625).
