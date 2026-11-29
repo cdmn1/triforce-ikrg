@@ -110,6 +110,18 @@ def main():
             lines += ["", f"{label} DISASSEMBLY (file+0x{off:X}, VA 0x{va:08X}):"]
             for x in md.disasm(bytes(rom[off:off+length]), va):
                 lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str}")
+    # The Triforce IPL ROM is mapped at 0x7FE00000 (MAME Triforce map).
+    # Thus callback VA 0x7FE0ACD0 is exactly file offset 0xACD0.
+    callback_off = 0xACD0
+    callback_ram_va = 0x81300000 + (callback_off - 0x820)
+    for va, label in (
+        (0x7FE00000 + callback_off, "IPL ROM-MAPPED CALLBACK"),
+        (callback_ram_va, "SAME IPL BYTES IN BS2 RAM COPY"),
+    ):
+        lines += ["", f"{label} DISASSEMBLY (file+0x{callback_off:X}, VA 0x{va:08X}):"]
+        lines.append(f"RAW DESCRAMBLED BYTES: {bytes(rom[callback_off:callback_off+0x100]).hex(' ')}")
+        for x in md.disasm(bytes(rom[callback_off:callback_off+0x100]), va):
+            lines.append(f"0x{x.address:08X}: {x.mnemonic} {x.op_str}")
     # Search for references to the unresolved external callback after descrambling.
     lines += ["", "ALIGNED BIG-ENDIAN CONSTANT HITS IN DESCRAMBLED IPL:"]
     for value in INTERESTING:
