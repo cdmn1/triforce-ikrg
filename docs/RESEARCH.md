@@ -482,3 +482,20 @@ The previous note that 0x800000F4 was an OSExecParams pointer and that the game 
 The external-callback blocker is closed as a false lead, and the System Menu ENTER GAME TEST round trip is now statically reconstructed end-to-end: menu action sets CApp+0x2C4=1; SegaBoot writes that state into the 256-byte saved region at 0x811FFF00 and resets; the DI read at 0x2440 sees marker 1 and remaps the media board to segaboot.gcm; SegaBoot reloads, 0x80013754 restores the saved 256-byte boot-config buffer, and CApp constructor 0x8000C4C4 reads its first word to restore CApp+0x2C4=1. The System Menu then resumes the ENTER GAME TEST launch. The game-side memory-clear routine 0x801C7DAC preserves the saved interval using the published bounds and 0x800030E2 flag. The only remaining validation is a real Triforce hardware run; the user's Dolphin 2609b result already confirms the visible menu transition.
 
 CI evidence: IPL descramble/callback inspection runs #144-#145, https://github.com/cdmn1/triforce-ikrg/actions/runs/46214600420 and https://github.com/cdmn1/triforce-ikrg/actions/runs/46214755063; VS2002 target and routine runs #146-#149, https://github.com/cdmn1/triforce-ikrg/actions/runs/46214962025 and https://github.com/cdmn1/triforce-ikrg/actions/runs/46215097381; BI2 field report #147, https://github.com/cdmn1/triforce-ikrg/actions/runs/46215021616; IPL checksum cross-check #150, https://github.com/cdmn1/triforce-ikrg/actions/runs/46215213129. Reports contain metadata/disassembly only; the private game and firmware payloads remain excluded.
+
+
+## v12 reset failure and exact VS2002 reboot mechanism (2026-11-29)
+
+The v12 Dolphin test has now failed functionally despite correct JVS TEST detection. Its log shows `PI_RESET_CODE=0x00000003` followed by `0`, with no GC-AM OSReboot/apploader/SegaBoot sequence. The known-good VS2002 log instead shows `OSReboot for GC-AM`, apploader initialization, `PI_RESET_CODE=0x00000007`, and then SegaBoot startup. The generic libogc `SYS_ResetSystem(SYS_RESTART, 0, TRUE)` call is therefore not a substitute for the Triforce game reset path.
+
+The reference DOL's call chain is more specific:
+
+1. `0x801C6598` receives the 256-byte wake buffer. It calls `0x801C7BE4` to prepare a request, performs shutdown preparation, copies the buffer to the fixed saved region if necessary, and calls `0x801CB8E4(start,end)` to register the interval.
+2. It calls `0x801CBA40(0,0,0)`. This is a reset/shutdown manager, not a direct `SYS_ResetSystem` wrapper.
+3. For mode 0, the manager drains registered shutdown callbacks, tears down device objects, and calls `0x801CB724`.
+4. `0x801CB724` marks low-memory `0x800030E2=1`, publishes the registered interval to the OS globals, waits for media-board state, and submits asynchronous GC-AM DI reads beginning at byte offset `0x2440`: first the 0x20-byte apploader header, then the aligned apploader body.
+5. It flushes/invalidates the loaded range and transfers execution to the loaded apploader at `0x81300000` through `0x801CB6D8`. The apploader then performs the GC-AM reboot, which is the stage visible in the user's known-good VS2002 log.
+
+The game-side DI command encoder at `0x801C744C` obtains an odd 16-bit seed, combines it with the command ID, XORs the three command words against evolving keys, advances those keys by multiplication with the seed, and writes the encoded words to `0xCC006008`, `0xCC00600C`, and `0xCC006010`. The async read API at `0x8022DDE0` queues the request; it is not equivalent to libogc `DVD_LowRead`.
+
+Implementation decision: do not try alternate `SYS_ResetSystem` reset types or hard-code a different `PI_RESET_CODE`. Reproduce the GC-AM DI request/async completion/apploader transfer. Continue using Dolphin only until that path is verified.
