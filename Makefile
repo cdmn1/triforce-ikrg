@@ -14,7 +14,7 @@ INCLUDES :=
 
 CFLAGS   = -O2 -Wall -Wextra $(MACHDEP) $(INCLUDE)
 CXXFLAGS = $(CFLAGS)
-LDFLAGS  = $(MACHDEP)
+LDFLAGS  = $(MACHDEP) -Wl,-Map=$(OUTPUT).map
 LIBS     := -logc -lm
 LIBDIRS  := $(PORTLIBS)
 
