@@ -250,6 +250,9 @@ def main():
     lines.append("")
     lines.append("GAME RESET / SAVE-REGION ROUTINES:")
     reset_targets = (0x801C6598, 0x801CBA40, 0x801CB724, 0x801CB72C,
+                     0x801CB6D8, 0x801C744C, 0x801C7928, 0x801C79D4,
+                     0x801C96C8, 0x801C97F8, 0x801C97C0,
+                     0x8022DDE0, 0x8022DEB0, 0x8022EBF4, 0x8022D0A0,
                      0x801C7DAC, 0x801C7F08)
     for target in reset_targets:
         lines.append(f"TARGET 0x{target:08X}: " +
