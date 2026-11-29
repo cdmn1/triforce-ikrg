@@ -604,3 +604,22 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - Static inspection of the v16 DOL confirms its BSS begins at `0x80024D60` (size `0x25E60`); the callsite-to-wrapper and wrapper-to-OSReboot relative branch displacements are within PPC relative-branch range and decode to the intended addresses. This makes a simple out-of-range branch encoding error unlikely, but does not prove that the wrapper's runtime context or execution is valid.
 - Next experiment v17 simplifies the wrapper to a five-instruction tail-call stub. The patched callsite remains a BL to the stub, which sets SegaBoot's r2/r13 and then uses a non-linking branch to OSReboot. This preserves the original LR value (`0x81300388`) seen by OSReboot, unlike v15/v16 which introduced an additional BL and a wrapper return frame. The stub uses DOL BSS storage and changes no DI/key/read behavior.
 - v17 remains an experimental Dolphin-only candidate. Do not test on real Triforce hardware.
+
+
+## 2026-11-29 — v17 reaches GC-AM OSReboot and apploader initialization
+
+- User-tested in Dolphin: v17 no longer produces the earlier `ISI exception at 0x01000000`. The display glitches differently and remains stuck before the System Menu appears.
+- Dolphin OSREPORT confirms:
+  - `OSReboot for GC-AM`
+  - `Apploader Initialized. $Revision: 32 $`
+  - Then `Unhandled Exception 2` (DSI).
+- Exception context:
+  - `SRR0=0x80024EC8`
+  - `DAR=0x00001122`
+  - `DSISR=0x40000000`
+  - `r2=0x81317FA0`, `r13=0x81317FE0`, `LR=0x81300388`
+  - `r0=0x81300388`, `r30=0x80024EC0`
+  - OSREPORT states the instruction at `0x80024EC8` attempted to read invalid address `0x1122`.
+- The captured SDA2/SDA and LR match the values intentionally established by the v17 tail-call stub. This is strong evidence that the v17 branch reaches GC-AM OSReboot with the intended register context; it does not prove all OSReboot/apploader assumptions are correct.
+- The failure is now a DSI during apploader startup, not the earlier ISI. The fault PC lies inside the DOL BSS range (`0x80024DA0` onward), and `r30` is `0x80024EC0`; however, without the linked ELF symbol map/runtime instruction bytes, it is not yet proven that `0x80024EC0` is the trampoline array or that the faulting instruction is one of its emitted words.
+- v18 is a diagnostic rebuild of the same v17 runtime logic. It publishes the linked ELF, linker map, sorted symbols and disassembly so the `0x80024EC8` address and BSS object layout can be resolved exactly. It is not a new functional candidate and does not require a new Dolphin test unless a later fix changes runtime code.
