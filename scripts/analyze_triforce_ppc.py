@@ -249,9 +249,14 @@ def main():
             lines.append(f"0x{insn.address:08X}: {insn.mnemonic} {insn.op_str}")
     lines.append("")
     lines.append("GAME RESET / SAVE-REGION ROUTINES:")
+    # Include the full shutdown-manager dependency chain. These helpers are
+    # called by 0x801CBA40 around its two shutdown-callback passes and the
+    # final GC-AM apploader transfer.
     reset_targets = (0x801C6598, 0x801CBA40, 0x801CB724, 0x801CB72C,
-                     0x801CB6D8, 0x801C744C, 0x801C7928, 0x801C79D4,
-                     0x801C96C8, 0x801C97F8, 0x801C97C0,
+                     0x801CB6D8, 0x801CB904, 0x801CB988, 0x801C744C,
+                     0x801C7928, 0x801C79D4, 0x801C96C8, 0x801C97F8,
+                     0x801C97C0, 0x801CA8F8, 0x801C95DC, 0x801CCBF8,
+                     0x801CC748, 0x801C9920, 0x801CC700, 0x801CC340,
                      0x801C6FE8, 0x801C709C, 0x801C7138, 0x801C726C,
                      0x801C872C, 0x801C897C, 0x801C8720, 0x801C7760,
                      0x801C7504, 0x801C7530, 0x801C6AAC,
