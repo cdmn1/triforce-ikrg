@@ -155,6 +155,58 @@ def main():
     for high_addr, access_addr, kind in reset_direct_accesses[:80]:
         lines.append(f"0x{high_addr:08X} -> 0x{access_addr:08X} [{kind}]")
     instruction_by_address = {insn.address: insn for insn in all_instructions}
+    # Re-check the conditional OSExecParams callback target at the VS2002 entrypoint.
+    # The actual lis/addi pair at 0x800031C0 computes 0x801EABD0, not 0x7FE0ACD0.
+    lines.append("")
+    lines.append("VS2002 OSExecParams CONDITIONAL CALLBACK TARGETS:")
+    for target in (0x801EABD0, 0x7FE0ACD0):
+        lines.append(f"TARGET 0x{target:08X}: " +
+                     ("present as decoded DOL instruction" if target in instruction_by_address
+                      else "not an instruction address in decoded DOL sections"))
+        ordered_addresses = sorted(instruction_by_address)
+        if target in instruction_by_address:
+            at = ordered_addresses.index(target)
+            starts = [a for a in ordered_addresses[max(0, at - 256):at + 1]
+                      if instruction_by_address[a].mnemonic == "stwu"
+                      and instruction_by_address[a].op_str.startswith("r1, -")]
+            start = starts[-1] if starts else ordered_addresses[max(0, at - 16)]
+            ends = [a for a in ordered_addresses[at:min(len(ordered_addresses), at + 800)]
+                    if instruction_by_address[a].mnemonic == "blr"]
+            end = ends[0] if ends else ordered_addresses[min(len(ordered_addresses) - 1, at + 120)]
+            lines.append(f"ROUTINE CONTEXT 0x{start:08X}..0x{end:08X}:")
+            for address in ordered_addresses[ordered_addresses.index(start):ordered_addresses.index(end) + 1]:
+                insn = instruction_by_address[address]
+                lines.append(f"0x{insn.address:08X}: {insn.mnemonic} {insn.op_str}")
+    # Reconstruct lis/addis + addi/ori address pairs for both candidate targets.
+    for target in (0x801EABD0, 0x7FE0ACD0):
+        refs = []
+        for pos, insn in enumerate(all_instructions):
+            if insn.mnemonic not in ("lis", "addis") or len(insn.operands) < 2:
+                continue
+            if insn.operands[-1].type != PPC_OP_IMM:
+                continue
+            high = insn.operands[-1].imm & 0xFFFF
+            dest = insn.operands[0].reg
+            for nxt in all_instructions[pos + 1:pos + 5]:
+                ops = nxt.operands
+                if len(ops) < 3 or ops[0].reg != dest or ops[1].reg != dest or ops[-1].type != PPC_OP_IMM:
+                    continue
+                low = ops[-1].imm
+                value = (((high << 16) + low) & 0xFFFFFFFF if nxt.mnemonic == "addi"
+                         else ((high << 16) | (low & 0xFFFF)) if nxt.mnemonic == "ori"
+                         else None)
+                if value == target:
+                    refs.append((insn.address, nxt.address))
+                    break
+        lines.append(f"ADDRESS CONSTRUCTION FOR 0x{target:08X}: " +
+                     (", ".join(f"0x{a:08X}/0x{b:08X}" for a, b in refs[:40]) or "(none)"))
+        for high_addr, low_addr in refs[:12]:
+            ordered_addresses = sorted(instruction_by_address)
+            at = ordered_addresses.index(high_addr)
+            lines.append(f"CONSTRUCTION CONTEXT for 0x{target:08X}:")
+            for address in ordered_addresses[max(0, at - 4):at + 10]:
+                insn = instruction_by_address[address]
+                lines.append(f"0x{insn.address:08X}: {insn.mnemonic} {insn.op_str}")
     for high_addr, low_addr in reset_address_pairs[:40]:
         lines.append(f"0x{high_addr:08X} + 0x{low_addr:08X} -> 0x811FFF00 candidate")
     if reset_address_pairs:
