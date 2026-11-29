@@ -535,3 +535,25 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - **Separate remaining issue:** after exiting the System Menu, the Triforce boot animation played, then Dolphin logged invalid media-board commands `0x26000000` and `0x0e000000`, followed by an instruction fetch from address zero (`SRR0=0`, `LR=0x81300818`). The stack points into the secondary loader at `0x81300000`. The failure is in the subsequent selected-title launch path, not the already successful TEST → SYSTEM MENU transition. Root cause remains open; DI key/state synchronization and the skipped original shutdown callbacks are hypotheses only.
 - Reusable implementation notes and boundaries are documented in [docs/TRIFORCE_TEST_BUTTON_HANDOFF.md](TRIFORCE_TEST_BUTTON_HANDOFF.md).
 - Test scope: Dolphin 2609b only. Real Triforce hardware has not been tested; this is not hardware certification.
+
+
+## 2026-11-29 — VS2002 shutdown and GC-AM DI completion path cross-check
+
+- Analysis workflow run #161 (run ID `46269810396`) completed PASS; metadata/disassembly artifact `triforce-system-menu-firmware-analysis`, ID `15313003074`.
+- Original VS2002 reset manager `0x801CBA40` calls DSP shutdown helper `0x801C95DC`, processes the callback list at `-0xA30(r13)` twice (first callback argument 0, then 1), waits for completion through `0x801CC748`, and performs cache/thread cleanup before calling the apploader loader.
+- Original game-side loader `0x801CB724` performs additional setup before reading the SegaBoot apploader. It submits the 0x20-byte header read and aligned trailer read through the asynchronous DI request function `0x8022DDE0`; requests are queued by `0x8022EBF4` and processed by `0x8022D0A0`.
+- Original GC-AM DI completion handler `0x801C6A20` acknowledges the DI cover/status register at `0xCC006004` by reading and writing it back when handling a completed request.
+- v13 instead polls DI DMA control directly. It pre-clears `0xCC006004` before the read but did not perform the original completion-time acknowledgement. This is a confirmed implementation difference; whether it caused the post-menu title-launch crash is not yet proven.
+- The previous DI decoder-key desynchronization idea remains unproven. The Dolphin log label `Unhandled Media Board Command` refers to a different protocol layer and is not sufficient evidence of a DI key mismatch.
+- Reusable notes added to `docs/TRIFORCE_TEST_BUTTON_HANDOFF.md`.
+
+## 2026-11-29 — v14 GC-AM DI completion acknowledgement candidate built
+
+- Source change: after each successful polled GC-AM DI read, read `0xCC006004`, write the value back to acknowledge completion, then execute `sync`. This mirrors the acknowledgement performed by the original VS2002 DI completion handler at `0x801C6A20`.
+- No other hand-off behavior was changed: seed-1 read-only command encoding, saved-region marker/bounds, SegaBoot header/trailer offsets, and branch target remain as in v13.
+- CI run #426 (run ID `46270203452`): PASS — devkitPPC build, DOL structural validation, four packager unit tests, artifact creation and upload.
+- Artifact: [triforce-hello-v14](https://github.com/cdmn1/triforce-ikrg/actions/runs/46270203452/artifacts/15314175278), artifact ID `15314175278`.
+- DOL SHA-256: `76e6572f372e4b0a34aa9cb901bcbd5035c60d46673d0a0fb1e0e3cde817fcd4`.
+- Functional test: pending user run in Dolphin 2609b with Triforce Baseboard enabled. Emulator only; do not test on real Triforce hardware.
+- Interpretation: v14 tests one specific, source-supported difference in DI completion handling. It does not yet reproduce the original asynchronous DI request queue or the complete two-pass shutdown manager.
+
