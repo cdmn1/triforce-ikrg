@@ -81,11 +81,19 @@ v14 adds the missing post-completion read/write acknowledgement of `0xCC006004` 
 - CI run: [#426](https://github.com/cdmn1/triforce-ikrg/actions/runs/46270203452), PASS.
 - Artifact: [triforce-hello-v14](https://github.com/cdmn1/triforce-ikrg/actions/runs/46270203452/artifacts/15314175278), artifact ID `15314175278`.
 - DOL SHA-256: `76e6572f372e4b0a34aa9cb901bcbd5035c60d46673d0a0fb1e0e3cde817fcd4`.
-- Functional Dolphin test: pending.
+- Functional Dolphin test: user-tested; same post-menu exception as v13. The `0xCC006004` acknowledgement change did not resolve it.
 
-This is a narrow, evidence-based experiment, not a complete port of the VS2002 asynchronous DI queue or shutdown manager. The two-pass callbacks, DSP shutdown, thread cleanup, and full request-queue behavior remain differences to investigate if v14 still fails after leaving the menu.
+This was a narrow, evidence-based experiment, not a complete port of the VS2002 asynchronous DI queue or shutdown manager. The two-pass callbacks, DSP shutdown, thread cleanup, and full request-queue behavior remain differences from the original.
 
-The reported `Unhandled Media Board Command` messages should not be treated as proof of DI decoder-key desynchronization. They are emitted at the media-board command layer; their exact relationship to the null callback in the selected-title launch path remains unresolved.
+### Important correction: the unhandled values are post-decryption DI opcodes
+
+Dolphin 2609b's `AMMediaboard::ExecuteCommand` first XOR-decodes all three DI command words with its evolving GC-AM key triple (`s_gcam_key_a/b/c`), then extracts the opcode from the decoded first word. The logged `0xC6`, `0xBE`, and `0x3E` values are therefore decoded DI opcodes, not raw encrypted command words.
+
+Dolphin's current dispatcher handles Inquiry (`0x12`), Read (`0xA8`), Write (`0xAA`), and Execute (`0xAB`). These three decoded values fall through its unhandled-command branch. This proves only that Dolphin does not handle the values it decoded. It does **not** tell us whether the Triforce bootrom is issuing valid but unsupported commands or whether the decoder key state has become desynchronized and produced incorrect decoded opcodes.
+
+The original VS2002 DI encoder at `0x801C744C` obtains an odd pseudo-random seed from `0x801C7928`, multiplies each of the three key words by that seed, writes the evolved keys back to the key triple, XORs the three command words, and writes them to the DI registers. v13/v14 instead use seed `1` and cache the three key words once for both direct reads. Seed `1` is odd and leaves the key triple unchanged, so it is a valid no-op evolution step; nevertheless, it differs from the original random-seed sequence and is a concrete area to trace across the handoff and the later OSReboot.
+
+The source-backed conclusion is that the post-menu failure involves a DI command/key-state path that Dolphin does not currently handle as logged. Neither a key mismatch nor missing emulator support for valid Triforce commands has been proven as the root cause.
 
 ## Reuse guidance for future projects
 
@@ -95,7 +103,8 @@ The reported `Unhandled Media Board Command` messages should not be treated as p
 - Use GC-AM encoded DI commands and the correct evolving decoder-key state. Do not substitute ordinary DVD reads.
 - Read the apploader header and use its fields; do not hard-code a loader body size/address for unrelated firmware or title versions.
 - Preserve cache invalidation and execution synchronization before branching to freshly loaded PowerPC code.
-- Prefer the original title's shutdown manager and callback chain when porting an existing game. v13's direct loader-stage reproduction is proven to reach the menu, but its post-menu title relaunch is not yet proven.
+- Prefer the original title's shutdown manager and callback chain when porting an existing game. The direct loader-stage reproduction is proven to reach the menu, but post-menu relaunch remains unproven.
+- Preserve the original evolving GC-AM key triple when reproducing DI requests. A valid odd seed changes all three key words multiplicatively; a custom seed of 1 leaves them unchanged. Do not assume the decoded opcodes in Dolphin's unhandled-command log are authentic until the key state has been checked.
 - Validate in Dolphin Triforce Baseboard mode first. This milestone has **not** been tested on real Triforce hardware; do not treat it as hardware certification.
 
 ## Evidence and related records
