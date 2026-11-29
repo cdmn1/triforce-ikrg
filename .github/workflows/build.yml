@@ -48,7 +48,7 @@ jobs:
       - name: Create versioned artifact
         run: |
           mkdir -p dist
-          cp triforce-hello.dol dist/triforce-hello-v13.dol
+          cp triforce-hello.dol dist/triforce-hello-v14.dol
           cp scripts/package_triforce_netboot.py dist/package_triforce_netboot.py
           sha256sum dist/triforce-hello-v13.dol dist/package_triforce_netboot.py > dist/SHA256SUMS.txt
           {
