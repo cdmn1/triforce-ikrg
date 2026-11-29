@@ -7,7 +7,7 @@ static void *xfb;
 static GXRModeObj *rmode;
 
 #define TRIFORCE_RESET_FLAG ((volatile u32 *)0x811FFF00)
-#define JVS_P1_START 0x08
+#define JVS_TEST_BIT 0x80
 
 static u32 si_out[32] __attribute__((aligned(32)));
 static u32 si_in[32] __attribute__((aligned(32)));
@@ -131,10 +131,10 @@ int main(int argc, char **argv)
         VIDEO_WaitVSync();
 
     printf("\x1b[2J");
-    printf("\x1b[2;0HTRIFORCE NETBOOT SEGABOOT RESET PROBE v11");
+    printf("\x1b[2;0HTRIFORCE TEST -> SYSTEM MENU v12");
     printf("\x1b[3;0H--------------------------------------");
     printf("\x1b[5;0HThis probe polls the Triforce baseboard SI/JVS path.");
-    printf("\x1b[6;0HSTART requests reset; no firmware writes.");
+    printf("\x1b[6;0HTEST requests Triforce firmware re-entry.");
     printf("\x1b[8;0HInitializing JVS node address...");
 
     // JVS broadcast SetAddress: assign node 1 to the baseboard I/O board.
@@ -151,7 +151,7 @@ int main(int argc, char **argv)
     printf("\x1b[10;0HPress the mapped Test and Service buttons.");
     printf("\x1b[11;0HExpected: Test sets SYSTEM bit 7 (0x80).");
     printf("\x1b[12;0HExpected: Service sets P1 switch bit 6 (0x40).");
-    printf("\x1b[13;0HPlayer 1 START requests cold reset (Dolphin only).");
+    printf("\x1b[13;0HSYSTEM TEST bit 0x80 requests cold reset (Dolphin only).");
 
     u8 system_inputs = 0;
     u8 player1_switch0 = 0;
@@ -168,12 +168,12 @@ int main(int argc, char **argv)
         printf("\x1b[18;0HP1 SWITCH 0: 0x%02X   SERVICE: %s",
                player1_switch0, (player1_switch0 & 0x40) ? "PRESSED" : "released");
         printf("\x1b[19;0HP1 SWITCH 1: 0x%02X", player1_switch1);
-        printf("\x1b[20;0HP1 START bit 0x08: %s",
-               (player1_switch0 & JVS_P1_START) ? "PRESSED" : "released");
+        printf("\x1b[20;0HTEST action: %s",
+               (system_inputs & JVS_TEST_BIT) ? "SYSTEM MENU" : "waiting");
 
-        if (valid && (player1_switch0 & JVS_P1_START))
+        if (valid && (system_inputs & JVS_TEST_BIT))
         {
-            printf("\x1b[22;0HSTART DETECTED - REQUESTING RESET");
+            printf("\x1b[22;0HTEST DETECTED - ENTERING SYSTEM MENU");
             *TRIFORCE_RESET_FLAG = 1;
             DCFlushRange((void *)TRIFORCE_RESET_FLAG, sizeof(u32));
             __asm__ volatile("sync" ::: "memory");
