@@ -127,7 +127,7 @@ The user-tested v08 probe completed both encrypted Triforce DI reads in Dolphin 
 
 **Conclusion:** Dolphin's AM-Mediaboard firmware-read source switch is directly confirmed. The first read at `0x2440`, with the reset flag set and SegaBoot signature absent, causes subsequent reads to return the SegaBoot GCM buffer rather than the game DIMM image. This is a stronger result than merely confirming firmware availability or JVS Test input.
 
-The v08 probe did not reset the CPU or execute the SegaBoot apploader. The firmware-map flag remains set until Dolphin is restarted. The next technical milestone is to establish the actual apploader/reset hand-off path; this is still emulator-only research. Real Triforce boot remains untested.
+The v08 probe itself did not reset the CPU or execute the SegaBoot apploader; it only confirmed the firmware source switch. Subsequent static analysis (2026-11-29) now traces the reset/apploader hand-off and CApp boot-config restoration end-to-end, matching the already-confirmed Dolphin menu transition. Real Triforce hardware boot remains untested.
 
 
 ## v09: Dolphin-only SegaBoot reset / hand-off experiment
