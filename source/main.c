@@ -135,8 +135,9 @@ static u32 ppc_bgt(u32 from, u32 to)
     return 0x41810000u | ((u32)displacement & 0x0000FFFCu);
 }
 
-static int patch_segaboot_osreboot_sda(void)
+static int patch_segaboot_osreboot_sda(u32 *failure_detail)
 {
+    if (failure_detail != NULL) *failure_detail = 0;
     volatile u32 *const callsite = (volatile u32 *)OSREBOOT_CALLSITE;
     volatile u32 *const state_branch = (volatile u32 *)OSREBOOT_STATE_BRANCH;
     volatile u32 *const cave = (volatile u32 *)SEGABOOT_TRAMPOLINE;
@@ -145,12 +146,25 @@ static int patch_segaboot_osreboot_sda(void)
     const u32 format_address = SEGABOOT_DIAG_FORMAT;
     static const char diagnostic_format[] = "OSReboot unknown state=%08X\n";
 
-    if (*callsite != 0x48000281u ||
-        *state_branch != OSREBOOT_STATE_BRANCH_EXPECTED)
+    if (*callsite != 0x48000281u)
+    {
+        if (failure_detail != NULL) *failure_detail = 0x10000000u | (*callsite & 0x0FFFFFFFu);
         return 0;
+    }
+    if (*state_branch != OSREBOOT_STATE_BRANCH_EXPECTED)
+    {
+        if (failure_detail != NULL) *failure_detail = 0x20000000u | (*state_branch & 0x0FFFFFFFu);
+        return 0;
+    }
     for (unsigned i = 0; i < SEGABOOT_TRAMPOLINE_SIZE / sizeof(u32); ++i)
+    {
         if (cave[i] != 0)
+        {
+            if (failure_detail != NULL)
+                *failure_detail = 0x30000000u | ((i & 0xFFFu) << 16) | (cave[i] & 0xFFFFu);
             return 0;
+        }
+    }
 
     const u32 wrapper_words[5] = {
         0x3C408131u, 0x60427FA0u, 0x3DA08131u, 0x61AD7FE0u, 0
@@ -178,7 +192,10 @@ static int patch_segaboot_osreboot_sda(void)
 
     if (wrapper_code[4] == 0 || call_branch == 0 ||
         state_diag_branch == 0 || handler_code[3] == 0 || handler_code[4] == 0)
+    {
+        if (failure_detail != NULL) *failure_detail = 0x40000000u;
         return 0;
+    }
 
     for (unsigned i = 0; i < 5; ++i)
         cave[i] = wrapper_code[i];
@@ -286,9 +303,10 @@ static void enter_triforce_system_menu(void)
         printf("\x1b[22;0HGC-AM app read failed (DI status %08X)", body_status);
         while (1) VIDEO_WaitVSync();
     }
-    if (!patch_segaboot_osreboot_sda())
+    u32 patch_failure = 0;
+    if (!patch_segaboot_osreboot_sda(&patch_failure))
     {
-        printf("\x1b[22;0HOSReboot diagnostic patch install failed");
+        printf("\x1b[22;0HOSReboot patch failed: %08X", patch_failure);
         while (1) VIDEO_WaitVSync();
     }
     DCFlushRange(apploader_body, body_length);
@@ -322,9 +340,9 @@ int main(int argc, char **argv)
         VIDEO_WaitVSync();
 
     printf("\x1b[2J");
-    printf("\x1b[2;0HTRIFORCE TEST -> SYSTEM MENU v20");
+    printf("\x1b[2;0HTRIFORCE TEST -> SYSTEM MENU v21");
     printf("\x1b[3;0H--------------------------------------");
-    printf("\x1b[5;0Hv20 logs OSReboot's state before its unknown-state panic.");
+    printf("\x1b[5;0Hv21 reports the exact patch-install rejection.");
     printf("\x1b[6;0HInitial TEST-to-menu handoff retains the v19 path.");
     printf("\x1b[8;0HInitializing JVS node address...");
 
