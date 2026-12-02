@@ -623,3 +623,17 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - The captured SDA2/SDA and LR match the values intentionally established by the v17 tail-call stub. This is strong evidence that the v17 branch reaches GC-AM OSReboot with the intended register context; it does not prove all OSReboot/apploader assumptions are correct.
 - The failure is now a DSI during apploader startup, not the earlier ISI. The fault PC lies inside the DOL BSS range (`0x80024DA0` onward), and `r30` is `0x80024EC0`; however, without the linked ELF symbol map/runtime instruction bytes, it is not yet proven that `0x80024EC0` is the trampoline array or that the faulting instruction is one of its emitted words.
 - v18 is a diagnostic rebuild of the same v17 runtime logic. It publishes the linked ELF, linker map, sorted symbols and disassembly so the `0x80024EC8` address and BSS object layout can be resolved exactly. It is not a new functional candidate and does not require a new Dolphin test unless a later fix changes runtime code.
+
+
+## 2026-12-02 — v24 fixed-address OSReboot diagnostic candidate
+
+- Base: v19's user-confirmed JVS TEST → Triforce SYSTEM MENU implementation. The v23 unrestricted zero-run scanner is not carried forward.
+- Static v23 review identifies its first 20-byte all-zero match at `0x81300320`, adjacent to the early SegaBoot apploader startup code/data. The v23 DSI PC `0x813001F4` is the loader's memory-fill helper; the invalid destination is `0x7C040378`. The placement is a strong corruption hypothesis, not a fully traced root cause.
+- v24 retains the v19 five-instruction SDA tail-call trampoline at `0x8130EB20` and uses only the same runtime-verified 128-byte zero-filled trailer padding.
+- To avoid the conditional-branch reach limitation, v24 leaves the state comparison/conditional branch at `0x8130063C` untouched and redirects the existing unknown-state error-path entry at `0x81300810` to a fixed handler at `0x8130EB40` using an unconditional branch.
+- Handler reports the state value from `r0` using OSReport at `0x81300444`, restores the original error-message pointer, and resumes the firmware's original error path at `0x81300814`.
+- Exact original instructions are checked before patching; no dynamic cave search is performed.
+- Added `tests/test_osreboot_diag.py` to check PPC branch encodings, handler instruction words, and layout bounds.
+- Source commit: `6f4465ace4c70cbedcb95f8d342bc117c0e3045b` plus follow-up handler corrections; workflow label: pending final build.
+- CI: pending.
+- Emulator: Dolphin test pending. Do not test on real Triforce hardware.
