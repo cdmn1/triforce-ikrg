@@ -175,7 +175,7 @@ static int patch_segaboot_osreboot_sda(void)
     // This 128-byte trailer padding block is the same runtime-verified area
     // used by v19, which successfully enters the System Menu. We use only:
     //   EB20..EB33: v19's five-instruction SDA tail-call trampoline
-    //   EB40..EB53: five-instruction diagnostic handler
+    //   EB40..EB57: six-instruction diagnostic handler
     //   EB60..     : diagnostic format string
     // No zero-run search is performed anywhere else in the loader.
     for (unsigned i = 0; i < SEGABOOT_TRAMPOLINE_SIZE / sizeof(u32); ++i)
@@ -204,7 +204,7 @@ static int patch_segaboot_osreboot_sda(void)
         0x387DFF80u, // addi r3,r29,-0x80
         0x4CC63182u, // crclr cr1eq
         0,           // bl OSReport at 0x81300444
-        0x386D00DCu, // restore original error-message pointer in r3
+        0x387D00DCu, // restore original error-message pointer in r3
         0            // b 0x81300814 (continue original error path)
     };
     u32 diagnostic_code[6];
