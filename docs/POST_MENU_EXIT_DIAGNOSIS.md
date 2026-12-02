@@ -61,3 +61,13 @@
 - ZIP SHA-256: `4232448498fd7d02d3882db3045e9b17c7803127b720a158d65784c216b61f41`.
 - Functional result: pending Dolphin test. This is a diagnostic build, not a claimed fix for the post-menu-exit reboot.
 - Test scope: Dolphin 2609b with Triforce Baseboard only. Do not test this experimental path on real Triforce hardware.
+
+
+## v24 user test — 2026-12-02
+
+- Result: **JVS TEST still enters the Triforce SYSTEM MENU.** The fixed-address diagnostic therefore preserves the v19 initial handoff.
+- After exiting the menu and during the Triforce boot animation, Dolphin reports `Unhandled Media Board Command 52000000`.
+- This message is Dolphin's decoded GC-AM DI command opcode `0x52`, not an OSReboot unknown-state diagnostic. The documented Dolphin DI command types are Inquiry `0x12`, Read `0xA8`, Write `0xAA`, and Execute `0xAB`; `0x52` is not one of those recognized command types. It may be an undocumented firmware command, or it may indicate that the command was decoded with a key state that is out of sync. The message alone does not distinguish these cases.
+- No `OSReboot unknown state=XXXXXXXX` line was included in the user's report, so it is not yet established whether the redirected OSReboot error path ran. Do not assume the state diagnostic was absent until confirmed from the full log.
+- Next discriminating observation: determine whether the OSReboot state diagnostic line appears anywhere around the `0x52` message. If it does, capture the eight-digit state value. If not, investigation should focus on the GC-AM DI command sequence/key state or a reboot path that bypasses the patched error path.
+- v24 remains the current diagnostic candidate; v19 remains the uninstrumented known-good handoff reference. No new build should be issued until this distinction is resolved.
