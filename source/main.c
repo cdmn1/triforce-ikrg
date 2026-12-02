@@ -36,8 +36,9 @@ static GXRModeObj *rmode;
 
 #define SEGABOOT_TRAMPOLINE 0x8130EB20u
 #define SEGABOOT_TRAMPOLINE_SIZE 128u
-#define SEGABOOT_DIAG_HANDLER (SEGABOOT_TRAMPOLINE + 0x20u)
 #define SEGABOOT_DIAG_FORMAT  (SEGABOOT_TRAMPOLINE + 0x40u)
+#define SEGABOOT_DIAG_CAVE_SIZE 64u
+#define SEGABOOT_DIAG_SEARCH_START 0x81301000u
 
 static u8 apploader_header[0x20] __attribute__((aligned(32)));
 static u32 si_out[32] __attribute__((aligned(32)));
@@ -135,14 +136,43 @@ static u32 ppc_bgt(u32 from, u32 to)
     return 0x41810000u | ((u32)displacement & 0x0000FFFCu);
 }
 
-static int patch_segaboot_osreboot_sda(u32 *failure_detail)
+static u32 find_osreboot_diag_cave(u32 body_length)
+{
+    const u32 body_start = APploader_BODY_ADDRESS;
+    const u32 body_end = body_start + body_length;
+    const u32 branch_pc = OSREBOOT_STATE_BRANCH;
+    const u32 range_start = branch_pc - 0x7FFCu;
+    const u32 range_end = branch_pc + 0x7FFCu;
+    u32 start = (SEGABOOT_DIAG_SEARCH_START + 31u) & ~31u;
+    u32 end = (body_end >= SEGABOOT_DIAG_CAVE_SIZE)
+        ? body_end - SEGABOOT_DIAG_CAVE_SIZE : 0;
+    if (start < range_start) start = (range_start + 31u) & ~31u;
+    if (end > range_end) end = range_end & ~31u;
+    if (end < start) return 0;
+
+    for (u32 candidate = start; candidate <= end; candidate += 32u)
+    {
+        if (candidate >= SEGABOOT_TRAMPOLINE &&
+            candidate < SEGABOOT_TRAMPOLINE + SEGABOOT_TRAMPOLINE_SIZE)
+            continue;
+        volatile const u32 *words = (volatile const u32 *)candidate;
+        unsigned i = 0;
+        for (; i < SEGABOOT_DIAG_CAVE_SIZE / sizeof(u32); ++i)
+            if (words[i] != 0) break;
+        if (i == SEGABOOT_DIAG_CAVE_SIZE / sizeof(u32))
+            return candidate;
+    }
+    return 0;
+}
+
+static int patch_segaboot_osreboot_sda(u32 body_length, u32 *failure_detail)
 {
     if (failure_detail != NULL) *failure_detail = 0;
     volatile u32 *const callsite = (volatile u32 *)OSREBOOT_CALLSITE;
     volatile u32 *const state_branch = (volatile u32 *)OSREBOOT_STATE_BRANCH;
     volatile u32 *const cave = (volatile u32 *)SEGABOOT_TRAMPOLINE;
     const u32 wrapper_address = SEGABOOT_TRAMPOLINE;
-    const u32 handler_address = SEGABOOT_DIAG_HANDLER;
+    const u32 handler_address = find_osreboot_diag_cave(body_length);
     const u32 format_address = SEGABOOT_DIAG_FORMAT;
     static const char diagnostic_format[] = "OSReboot unknown state=%08X\n";
 
@@ -154,6 +184,11 @@ static int patch_segaboot_osreboot_sda(u32 *failure_detail)
     if (*state_branch != OSREBOOT_STATE_BRANCH_EXPECTED)
     {
         if (failure_detail != NULL) *failure_detail = 0x20000000u | (*state_branch & 0x0FFFFFFFu);
+        return 0;
+    }
+    if (handler_address == 0)
+    {
+        if (failure_detail != NULL) *failure_detail = 0x50000000u;
         return 0;
     }
     for (unsigned i = 0; i < SEGABOOT_TRAMPOLINE_SIZE / sizeof(u32); ++i)
@@ -209,6 +244,8 @@ static int patch_segaboot_osreboot_sda(u32 *failure_detail)
 
     DCFlushRange((void *)SEGABOOT_TRAMPOLINE, SEGABOOT_TRAMPOLINE_SIZE);
     ICInvalidateRange((void *)SEGABOOT_TRAMPOLINE, SEGABOOT_TRAMPOLINE_SIZE);
+    DCFlushRange((void *)handler_address, SEGABOOT_DIAG_CAVE_SIZE);
+    ICInvalidateRange((void *)handler_address, SEGABOOT_DIAG_CAVE_SIZE);
     __asm__ volatile("sync\nisync" ::: "memory");
     DCFlushRange((void *)OSREBOOT_CALLSITE, 4);
     ICInvalidateRange((void *)OSREBOOT_CALLSITE, 4);
@@ -304,7 +341,7 @@ static void enter_triforce_system_menu(void)
         while (1) VIDEO_WaitVSync();
     }
     u32 patch_failure = 0;
-    if (!patch_segaboot_osreboot_sda(&patch_failure))
+    if (!patch_segaboot_osreboot_sda(body_length, &patch_failure))
     {
         printf("\x1b[22;0HOSReboot patch failed: %08X", patch_failure);
         while (1) VIDEO_WaitVSync();
@@ -340,9 +377,9 @@ int main(int argc, char **argv)
         VIDEO_WaitVSync();
 
     printf("\x1b[2J");
-    printf("\x1b[2;0HTRIFORCE TEST -> SYSTEM MENU v21");
+    printf("\x1b[2;0HTRIFORCE TEST -> SYSTEM MENU v22");
     printf("\x1b[3;0H--------------------------------------");
-    printf("\x1b[5;0Hv21 reports the exact patch-install rejection.");
+    printf("\x1b[5;0Hv22 reports the exact patch-install rejection.");
     printf("\x1b[6;0HInitial TEST-to-menu handoff retains the v19 path.");
     printf("\x1b[8;0HInitializing JVS node address...");
 
