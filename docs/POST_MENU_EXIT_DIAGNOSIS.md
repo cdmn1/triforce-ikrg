@@ -55,5 +55,9 @@
 - Returning at `0x81300814` preserves the firmware's original UNKNOWN STATE report/fatal path. The diagnostic is additive; it does not replace the error handling.
 - Layout within the runtime-verified padding: v19 trampoline `0x8130EB20..0x8130EB33`; handler `0x8130EB40..0x8130EB57`; format string begins at `0x8130EB60`.
 - Added automated tests for all five PPC branch encodings, handler instruction encodings, and non-overlapping placement within the 128-byte region.
-- CI build and Dolphin functional result: pending.
+- CI: PASS — workflow run #475 (run ID `46985999249`); DOL validation, all seven Python tests, artifact creation and upload passed.
+- Artifact: [triforce-hello-v24](https://github.com/cdmn1/triforce-ikrg/actions/runs/46985999249/artifacts/15662156346), artifact ID `15662156346`.
+- DOL SHA-256: `5cef7790627fd803c926ba06c66feccd0ebbf1b1b0678eeb227a2d4be5400496`.
+- ZIP SHA-256: `4232448498fd7d02d3882db3045e9b17c7803127b720a158d65784c216b61f41`.
+- Functional result: pending Dolphin test. This is a diagnostic build, not a claimed fix for the post-menu-exit reboot.
 - Test scope: Dolphin 2609b with Triforce Baseboard only. Do not test this experimental path on real Triforce hardware.
