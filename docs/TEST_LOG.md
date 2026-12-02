@@ -635,5 +635,8 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - Exact original instructions are checked before patching; no dynamic cave search is performed.
 - Added `tests/test_osreboot_diag.py` to check PPC branch encodings, handler instruction words, and layout bounds.
 - Source commit: `6f4465ace4c70cbedcb95f8d342bc117c0e3045b` plus follow-up handler corrections; workflow label: pending final build.
-- CI: pending.
+- CI: PASS — workflow run #475 (run ID `46985999249`); DOL validation, all seven Python tests, artifact creation and upload passed.
+- Artifact: [triforce-hello-v24](https://github.com/cdmn1/triforce-ikrg/actions/runs/46985999249/artifacts/15662156346), artifact ID `15662156346`.
+- DOL SHA-256: `5cef7790627fd803c926ba06c66feccd0ebbf1b1b0678eeb227a2d4be5400496`.
+- Artifact ZIP SHA-256: `4232448498fd7d02d3882db3045e9b17c7803127b720a158d65784c216b61f41`.
 - Emulator: Dolphin test pending. Do not test on real Triforce hardware.
