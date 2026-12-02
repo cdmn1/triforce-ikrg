@@ -37,8 +37,7 @@ static GXRModeObj *rmode;
 #define SEGABOOT_TRAMPOLINE 0x8130EB20u
 #define SEGABOOT_TRAMPOLINE_SIZE 128u
 #define SEGABOOT_DIAG_FORMAT  (SEGABOOT_TRAMPOLINE + 0x40u)
-#define SEGABOOT_DIAG_CAVE_SIZE 64u
-#define SEGABOOT_DIAG_SEARCH_START 0x81301000u
+#define SEGABOOT_DIAG_HANDLER_SIZE 20u
 
 static u8 apploader_header[0x20] __attribute__((aligned(32)));
 static u32 si_out[32] __attribute__((aligned(32)));
@@ -143,23 +142,25 @@ static u32 find_osreboot_diag_cave(u32 body_length)
     const u32 branch_pc = OSREBOOT_STATE_BRANCH;
     const u32 range_start = branch_pc - 0x7FFCu;
     const u32 range_end = branch_pc + 0x7FFCu;
-    u32 start = (SEGABOOT_DIAG_SEARCH_START + 31u) & ~31u;
-    u32 end = (body_end >= SEGABOOT_DIAG_CAVE_SIZE)
-        ? body_end - SEGABOOT_DIAG_CAVE_SIZE : 0;
-    if (start < range_start) start = (range_start + 31u) & ~31u;
-    if (end > range_end) end = range_end & ~31u;
+    u32 start = body_start > range_start ? body_start : range_start;
+    u32 end = (body_end >= SEGABOOT_DIAG_HANDLER_SIZE)
+        ? body_end - SEGABOOT_DIAG_HANDLER_SIZE : 0;
+    if (end > range_end) end = range_end;
+    start = (start + 3u) & ~3u;
     if (end < start) return 0;
 
-    for (u32 candidate = start; candidate <= end; candidate += 32u)
+    // Five PPC instructions are sufficient; scan every word rather than
+    // requiring an unnecessarily large, 32-byte-aligned free block.
+    for (u32 candidate = start; candidate <= end; candidate += 4u)
     {
         if (candidate >= SEGABOOT_TRAMPOLINE &&
             candidate < SEGABOOT_TRAMPOLINE + SEGABOOT_TRAMPOLINE_SIZE)
             continue;
         volatile const u32 *words = (volatile const u32 *)candidate;
         unsigned i = 0;
-        for (; i < SEGABOOT_DIAG_CAVE_SIZE / sizeof(u32); ++i)
+        for (; i < SEGABOOT_DIAG_HANDLER_SIZE / sizeof(u32); ++i)
             if (words[i] != 0) break;
-        if (i == SEGABOOT_DIAG_CAVE_SIZE / sizeof(u32))
+        if (i == SEGABOOT_DIAG_HANDLER_SIZE / sizeof(u32))
             return candidate;
     }
     return 0;
@@ -244,8 +245,8 @@ static int patch_segaboot_osreboot_sda(u32 body_length, u32 *failure_detail)
 
     DCFlushRange((void *)SEGABOOT_TRAMPOLINE, SEGABOOT_TRAMPOLINE_SIZE);
     ICInvalidateRange((void *)SEGABOOT_TRAMPOLINE, SEGABOOT_TRAMPOLINE_SIZE);
-    DCFlushRange((void *)handler_address, SEGABOOT_DIAG_CAVE_SIZE);
-    ICInvalidateRange((void *)handler_address, SEGABOOT_DIAG_CAVE_SIZE);
+    DCFlushRange((void *)handler_address, SEGABOOT_DIAG_HANDLER_SIZE);
+    ICInvalidateRange((void *)handler_address, SEGABOOT_DIAG_HANDLER_SIZE);
     __asm__ volatile("sync\nisync" ::: "memory");
     DCFlushRange((void *)OSREBOOT_CALLSITE, 4);
     ICInvalidateRange((void *)OSREBOOT_CALLSITE, 4);
@@ -377,9 +378,9 @@ int main(int argc, char **argv)
         VIDEO_WaitVSync();
 
     printf("\x1b[2J");
-    printf("\x1b[2;0HTRIFORCE TEST -> SYSTEM MENU v22");
+    printf("\x1b[2;0HTRIFORCE TEST -> SYSTEM MENU v23");
     printf("\x1b[3;0H--------------------------------------");
-    printf("\x1b[5;0Hv22 reports the exact patch-install rejection.");
+    printf("\x1b[5;0Hv23 reports the exact patch-install rejection.");
     printf("\x1b[6;0HInitial TEST-to-menu handoff retains the v19 path.");
     printf("\x1b[8;0HInitializing JVS node address...");
 
