@@ -35,3 +35,25 @@
 - **v23 is rejected and must not be used for further tests.** Do not reuse its unrestricted zero-run scanner.
 - Next implementation should preserve v19's proven initial handoff and place diagnostics only in statically verified unused firmware space, or use a branch-island arrangement whose occupied instructions and fall-through behavior are explicitly disassembled and preserved.
 - Test scope: Dolphin 2609b with Triforce Baseboard only. Do not test this experimental path on real Triforce hardware.
+
+
+## v23 failure: static identification of the selected zero run
+
+- The v23 runtime scanner began at `0x81300000` and selected the first 20 consecutive zero bytes in its scan range.
+- The supplied SegaBoot disassembly shows the first such 20-byte run at `0x81300320` (the surrounding region `0x81300320..0x8130033C` is zero-filled). The preceding zero run at `0x81300304..0x8130030C` is only 12 bytes; words at `0x81300310` and `0x81300318` are nonzero.
+- Thus v23's five-word handler was installed at `0x81300320`, not in the known padding at `0x8130EB40`. This is a zero-filled region adjacent to the early apploader startup code/data and was never established as disposable executable padding. Its all-zero contents were not sufficient evidence that it could be overwritten.
+- The user's DSI PC `0x813001F4` maps to the apploader's optimized memory-fill helper. It faults while storing to `0x7C040378`, an invalid destination. The timing and overwritten location make corruption from the v23 handler placement a strong explanation, but the precise data dependency from `0x81300320` to the bad destination has not been traced. Keep the root cause qualified.
+- The corrective rule is now explicit: do not search for arbitrary zero runs in the loader. Use only the fixed `0x8130EB20..0x8130EB9F` region whose full 128-byte zero fingerprint was checked by v19 at runtime and whose first trampoline placement was user-tested successfully.
+
+## v24 fixed-address OSReboot diagnostic candidate
+
+- Base implementation: v19 source and its user-confirmed TEST-to-System-Menu handoff. v23's dynamic cave finder is removed entirely.
+- The original OSReboot state comparison at `0x81300638` and conditional branch at `0x8130063C` are left unchanged.
+- The patch verifies the exact original instructions at the OSReboot callsite, state branch, and five-word unknown-state error path before modifying anything.
+- The existing error-path entry at `0x81300810` is redirected with an unconditional relative branch to a fixed handler at `0x8130EB40`. Unlike the conditional branch at `0x8130063C`, this unconditional PPC branch has sufficient reach to the verified padding region.
+- The six-instruction handler captures the state from `r0`, uses OSReboot's preserved `r29` base to address the format string at `0x8130EB60`, calls the existing OSReport routine at `0x81300444`, restores the original error-message pointer in `r3`, and branches back to `0x81300814`.
+- Returning at `0x81300814` preserves the firmware's original UNKNOWN STATE report/fatal path. The diagnostic is additive; it does not replace the error handling.
+- Layout within the runtime-verified padding: v19 trampoline `0x8130EB20..0x8130EB33`; handler `0x8130EB40..0x8130EB57`; format string begins at `0x8130EB60`.
+- Added automated tests for all five PPC branch encodings, handler instruction encodings, and non-overlapping placement within the 128-byte region.
+- CI build and Dolphin functional result: pending.
+- Test scope: Dolphin 2609b with Triforce Baseboard only. Do not test this experimental path on real Triforce hardware.
