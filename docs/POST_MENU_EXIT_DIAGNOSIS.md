@@ -23,3 +23,15 @@
 - If the new diagnostic line appears after menu exit, its hex value identifies the state observed by OSReboot. If the original panic occurs without the diagnostic line, the modified branch was not active at that point; possible explanations include a firmware reload or overwritten trailer, which would need separate verification.
 - v20 is a diagnostic build, not a claimed fix for menu exit.
 - Test scope: Dolphin 2609b with Triforce Baseboard only. Do not test this experimental path on real Triforce hardware.
+
+## v23 user test — 2026-12-02
+
+- Artifact: `triforce-hello-v23`, workflow run #466 (run ID `46971491631`), artifact ID `15655316806`.
+- Result: **DSI exception while pressing JVS TEST; the System Menu handoff did not complete.** This is a regression relative to v19.
+- Exception: `PC=0x813001F4`, `DAR=0x7C040378`, `DSISR=0x42000000`.
+- Faulting instruction: `stw r7,4(r3)` (`0x90E30004`), with `r3=0x7C040374` and `r7=0`. The following instructions store zero to successive offsets and advance the destination pointer, consistent with a memory-clear loop. The loop was given an invalid destination address.
+- v23's only relevant runtime addition over v19 was the diagnostic handler installation and conditional-branch patch. Its new handler finder accepted the first 20 consecutive zero words anywhere in the loaded SegaBoot trailer, except for the known trampoline block. A zero-filled run is not proof of an unused code cave: it may be live data, reserved storage, or a region the apploader later initializes or reuses.
+- The early DSI is consistent with that overly broad cave selection corrupting apploader state, but the exact overwritten location has not been captured; therefore this is a strong working hypothesis, not a proven root cause.
+- **v23 is rejected and must not be used for further tests.** Do not reuse its unrestricted zero-run scanner.
+- Next implementation should preserve v19's proven initial handoff and place diagnostics only in statically verified unused firmware space, or use a branch-island arrangement whose occupied instructions and fall-through behavior are explicitly disassembled and preserved.
+- Test scope: Dolphin 2609b with Triforce Baseboard only. Do not test this experimental path on real Triforce hardware.
