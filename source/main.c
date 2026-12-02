@@ -36,6 +36,7 @@ static GXRModeObj *rmode;
 #define OSREBOOT_STATE_BRANCH_EXPECTED 0x418101D4u
 #define OSREBOOT_ERROR_PATH 0x81300810u
 #define SEGABOOT_DIAG_HANDLER 0x8130EB40u
+#define SEGABOOT_DIAG_HANDLER_SIZE 24u
 #define SEGABOOT_DIAG_FORMAT (SEGABOOT_TRAMPOLINE + 0x40u)
 
 // 128-byte zero-filled trailer padding verified at file/body offset 0xEB20.
@@ -157,7 +158,7 @@ static int patch_segaboot_osreboot_sda(void)
     const u32 wrapper_address = SEGABOOT_TRAMPOLINE;
     const u32 handler_address = SEGABOOT_DIAG_HANDLER;
     const u32 format_address = SEGABOOT_DIAG_FORMAT;
-    static const char diagnostic_format[] = "OSReboot unknown state=%08X\\n";
+    static const char diagnostic_format[] = "OSReboot unknown state=%08X\n";
 
     // Match the exact firmware instructions before changing any code. The
     // state branch remains untouched; only its existing error-path entry is
@@ -198,31 +199,32 @@ static int patch_segaboot_osreboot_sda(void)
     // (0x8130EBE0), so addi r3,r29,-0x80 addresses our string at 0x8130EB60.
     // The handler reports r0, then resumes at 0x81300814 so the firmware's
     // original UNKNOWN STATE report/fatal path still executes unchanged.
-    const u32 handler_code[5] = {
+    const u32 handler_code[6] = {
         0x7C040378u, // mr r4,r0
         0x387DFF80u, // addi r3,r29,-0x80
         0x4CC63182u, // crclr cr1eq
         0,           // bl OSReport at 0x81300444
+        0x386D00DCu, // restore original error-message pointer in r3
         0            // b 0x81300814 (continue original error path)
     };
-    u32 diagnostic_code[5];
+    u32 diagnostic_code[6];
     memcpy(diagnostic_code, handler_code, sizeof(diagnostic_code));
     diagnostic_code[3] =
         ppc_branch_link(handler_address + 12u, 0x81300444u);
-    diagnostic_code[4] =
-        ppc_branch_link(handler_address + 16u, OSREBOOT_ERROR_PATH + 4u) & ~1u;
+    diagnostic_code[5] =
+        ppc_branch_link(handler_address + 20u, OSREBOOT_ERROR_PATH + 4u) & ~1u;
 
     const u32 call_branch = ppc_branch_link(OSREBOOT_CALLSITE, wrapper_address);
     const u32 error_branch =
         ppc_branch_link(OSREBOOT_ERROR_PATH, handler_address) & ~1u;
     if (wrapper_code[4] == 0 || diagnostic_code[3] == 0 ||
-        diagnostic_code[4] == 0 || call_branch == 0 || error_branch == 0)
+        diagnostic_code[5] == 0 || call_branch == 0 || error_branch == 0)
         return 0;
 
     for (unsigned i = 0; i < 5; ++i)
         cave[i] = wrapper_code[i];
     volatile u32 *const handler = (volatile u32 *)handler_address;
-    for (unsigned i = 0; i < 5; ++i)
+    for (unsigned i = 0; i < 6; ++i)
         handler[i] = diagnostic_code[i];
     memcpy((void *)format_address, diagnostic_format, sizeof(diagnostic_format));
 
@@ -231,12 +233,12 @@ static int patch_segaboot_osreboot_sda(void)
 
     DCFlushRange((void *)SEGABOOT_TRAMPOLINE, SEGABOOT_TRAMPOLINE_SIZE);
     ICInvalidateRange((void *)SEGABOOT_TRAMPOLINE, SEGABOOT_TRAMPOLINE_SIZE);
-    __asm__ volatile("sync\\nisync" ::: "memory");
+    __asm__ volatile("sync\nisync" ::: "memory");
     DCFlushRange((void *)OSREBOOT_CALLSITE, 4);
     ICInvalidateRange((void *)OSREBOOT_CALLSITE, 4);
     DCFlushRange((void *)OSREBOOT_ERROR_PATH, 4);
     ICInvalidateRange((void *)OSREBOOT_ERROR_PATH, 4);
-    __asm__ volatile("sync\\nisync" ::: "memory");
+    __asm__ volatile("sync\nisync" ::: "memory");
     return 1;
 }
 
