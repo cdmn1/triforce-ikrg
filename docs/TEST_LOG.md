@@ -640,3 +640,11 @@ The methods at 0x8000C050/0x8000C2B0 belong to CApp, whose class record at 0x800
 - DOL SHA-256: `5cef7790627fd803c926ba06c66feccd0ebbf1b1b0678eeb227a2d4be5400496`.
 - Artifact ZIP SHA-256: `4232448498fd7d02d3882db3045e9b17c7803127b720a158d65784c216b61f41`.
 - Emulator: Dolphin test pending. Do not test on real Triforce hardware.
+
+
+## 2026-12-02 — v24 emulator result
+
+- JVS TEST enters the Triforce SYSTEM MENU, confirming the v24 fixed-address diagnostic retains v19's working initial handoff.
+- On menu exit, during the boot animation, Dolphin reports `Unhandled Media Board Command 52000000`.
+- Opcode `0x52` is not among Dolphin's recognized GC-AM DI command types (Inquiry `0x12`, Read `0xA8`, Write `0xAA`, Execute `0xAB`). It could be an undocumented firmware operation or a command decoded with a desynchronized key state; the log line alone cannot decide.
+- The user did not report whether `OSReboot unknown state=XXXXXXXX` appeared. That remains the next discriminating observation. No new test build until clarified.
