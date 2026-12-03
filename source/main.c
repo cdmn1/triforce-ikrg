@@ -36,7 +36,7 @@ static GXRModeObj *rmode;
 #define OSREBOOT_STATE_BRANCH_EXPECTED 0x418101D4u
 #define OSREBOOT_ERROR_PATH 0x81300810u
 #define SEGABOOT_DIAG_HANDLER 0x8130EB40u
-#define SEGABOOT_DIAG_HANDLER_SIZE 24u
+#define SEGABOOT_DIAG_HANDLER_SIZE 28u
 #define SEGABOOT_DIAG_FORMAT (SEGABOOT_TRAMPOLINE + 0x40u)
 
 // 128-byte zero-filled trailer padding verified at file/body offset 0xEB20.
@@ -195,24 +195,25 @@ static int patch_segaboot_osreboot_sda(void)
         ppc_branch_link(wrapper_address + 16u, OSREBOOT_ENTRY) & ~1u;
 
     // OSReboot reaches 0x81300810 only when its state value in r0 exceeds
-    // 0x12. r29 is still the routine's preserved SDA2-derived base
-    // (0x8130EBE0), so addi r3,r29,-0x80 addresses our string at 0x8130EB60.
-    // The handler reports r0, then resumes at 0x81300814 so the firmware's
-    // original UNKNOWN STATE report/fatal path still executes unchanged.
-    const u32 handler_code[6] = {
+    // 0x12. Do not derive the diagnostic format pointer from r29: its value
+    // is not the code-cave SDA base in this firmware context. Load the
+    // verified absolute address 0x8130EB60 directly, report r0, then resume
+    // at 0x81300814 so the original UNKNOWN STATE report/fatal path remains.
+    const u32 handler_code[7] = {
         0x7C040378u, // mr r4,r0
-        0x387DFF80u, // addi r3,r29,-0x80
+        0x3C608130u, // lis r3,0x8130
+        0x6063EB60u, // ori r3,r3,0xeb60
         0x4CC63182u, // crclr cr1eq
         0,           // bl OSReport at 0x81300444
         0x387D00DCu, // restore original error-message pointer in r3
         0            // b 0x81300814 (continue original error path)
     };
-    u32 diagnostic_code[6];
+    u32 diagnostic_code[7];
     memcpy(diagnostic_code, handler_code, sizeof(diagnostic_code));
-    diagnostic_code[3] =
-        ppc_branch_link(handler_address + 12u, 0x81300444u);
-    diagnostic_code[5] =
-        ppc_branch_link(handler_address + 20u, OSREBOOT_ERROR_PATH + 4u) & ~1u;
+    diagnostic_code[4] =
+        ppc_branch_link(handler_address + 16u, 0x81300444u);
+    diagnostic_code[6] =
+        ppc_branch_link(handler_address + 24u, OSREBOOT_ERROR_PATH + 4u) & ~1u;
 
     const u32 call_branch = ppc_branch_link(OSREBOOT_CALLSITE, wrapper_address);
     const u32 error_branch =
