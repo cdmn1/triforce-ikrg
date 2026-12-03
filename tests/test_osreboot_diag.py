@@ -32,14 +32,14 @@ class OsRebootDiagnosticPatchTests(unittest.TestCase):
 
         # Only the existing UNKNOWN STATE error-path entry is redirected.
         self.assertEqual(ppc_branch(0x81300810, 0x8130EB40), 0x4800E330)
-        self.assertEqual(ppc_branch(0x8130EB4C, 0x81300444, True), 0x4BFF18F9)
-        self.assertEqual(ppc_branch(0x8130EB54, 0x81300814), 0x4BFF1CC0)
+        self.assertEqual(ppc_branch(0x8130EB50, 0x81300444, True), 0x4BFF18F5)
+        self.assertEqual(ppc_branch(0x8130EB58, 0x81300814), 0x4BFF1CBC)
 
     def test_handler_and_format_fit_verified_padding(self):
         cave_start = 0x8130EB20
         cave_end = cave_start + 0x80
         trampoline = (0x8130EB20, 0x8130EB34)
-        handler = (0x8130EB40, 0x8130EB58)
+        handler = (0x8130EB40, 0x8130EB5C)
         format_start = 0x8130EB60
         format_end = format_start + len(b"OSReboot unknown state=%08X") + 2
 
@@ -49,10 +49,11 @@ class OsRebootDiagnosticPatchTests(unittest.TestCase):
         self.assertLessEqual(format_end, cave_end)
 
     def test_handler_instruction_words(self):
-        # mr r4,r0; addi r3,r29,-0x80; crclr cr1eq;
+        # mr r4,r0; lis/ori absolute format address; crclr cr1eq;
         # restore original message pointer with addi r3,r29,0xdc.
         self.assertEqual(ppc_or(0, 4, 0), 0x7C040378)
-        self.assertEqual(ppc_addi(3, 29, -0x80), 0x387DFF80)
+        self.assertEqual((15 << 26) | (3 << 21) | 0x8130, 0x3C608130)
+        self.assertEqual((24 << 26) | (3 << 21) | (3 << 16) | 0xEB60, 0x6063EB60)
         self.assertEqual(ppc_crxor(6, 6, 6), 0x4CC63182)
         self.assertEqual(ppc_addi(3, 29, 0xDC), 0x387D00DC)
 
