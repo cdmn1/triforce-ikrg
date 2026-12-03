@@ -48,25 +48,25 @@ jobs:
       - name: Create versioned artifact
         run: |
           mkdir -p dist
-          cp triforce-hello.dol dist/triforce-hello-v24.dol
-          cp triforce-hello.elf dist/triforce-hello-v24.elf
-          cp triforce-hello.map dist/triforce-hello-v24.map
-          ${DEVKITPPC}/bin/powerpc-eabi-objdump -d -S triforce-hello.elf > dist/triforce-hello-v24.disasm.txt
-          ${DEVKITPPC}/bin/powerpc-eabi-nm -n triforce-hello.elf > dist/triforce-hello-v24.symbols.txt
+          cp triforce-hello.dol dist/triforce-hello-v25.dol
+          cp triforce-hello.elf dist/triforce-hello-v25.elf
+          cp triforce-hello.map dist/triforce-hello-v25.map
+          ${DEVKITPPC}/bin/powerpc-eabi-objdump -d -S triforce-hello.elf > dist/triforce-hello-v25.disasm.txt
+          ${DEVKITPPC}/bin/powerpc-eabi-nm -n triforce-hello.elf > dist/triforce-hello-v25.symbols.txt
           cp scripts/package_triforce_netboot.py dist/package_triforce_netboot.py
-          sha256sum dist/triforce-hello-v24.dol dist/triforce-hello-v24.elf dist/triforce-hello-v24.map dist/package_triforce_netboot.py > dist/SHA256SUMS.txt
+          sha256sum dist/triforce-hello-v25.dol dist/triforce-hello-v25.elf dist/triforce-hello-v25.map dist/package_triforce_netboot.py > dist/SHA256SUMS.txt
           {
-            echo "Triforce TEST-to-System-Menu v24 — Dolphin-only fixed-address OSReboot state diagnostic build"
+            echo "Triforce TEST-to-System-Menu v25 — Dolphin-only fixed-address OSReboot state diagnostic build"
             echo "Commit: $GITHUB_SHA"
             echo "Container: devkitpro/devkitppc:20261102"
             echo "Artifact files:"
-            echo "  triforce-hello-v24.dol"
+            echo "  triforce-hello-v25.dol"
             echo "  package_triforce_netboot.py"
           } > dist/BUILD-INFO.txt
 
       - name: Upload build and packaging tools
         uses: actions/upload-artifact@v4
         with:
-          name: triforce-hello-v24
+          name: triforce-hello-v25
           path: dist/
           if-no-files-found: error
